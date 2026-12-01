@@ -1,0 +1,58 @@
+{
+  "nome": "rato",
+  "tag": "inimigo",
+  "transform": {
+    "x": 0,
+    "y": 0,
+    "escala_x": 0.6,
+    "escala_y": 0.6
+  },
+  "componentes": [
+    {
+      "tipo": "SpriteRenderer",
+      "campos": {
+        "imagem": "Assets/Sprites/Monstros/rato.png",
+        "camada": 2,
+        "cor": [
+          1,
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "tipo": "CorpoRigido",
+      "campos": {
+        "massa": 0.5
+      }
+    },
+    {
+      "tipo": "Colisor",
+      "campos": {
+        "raio": 20,
+        "camada_fisica": "enxame"
+      }
+    },
+    {
+      "tipo": "Inimigo",
+      "campos": {
+        "raio_toque": 20
+      }
+    },
+    {
+      "tipo": "Piscar",
+      "campos": {}
+    },
+    {
+      "tipo": "ComportamentoAgente",
+      "campos": {
+        "modelo": "rato",
+        "olhar_movimento": false,
+        "espelhar_movimento": true,
+        "frente_do_sprite": 180.0
+      }
+    }
+  ],
+  "filhos": []
+}

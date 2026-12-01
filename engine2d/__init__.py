@@ -32,13 +32,13 @@ from .componentes import (Animador, CameraPrincipal, CameraSegue, Colisor, Corpo
                           FundoRolante, FonteAudio, MapaTiles, Luz2D, ProjetorSombra2D)
 from .lista_render import ListaRenderizacao  # noqa: E402
 from .objeto import Componente, GameObject, Transform  # noqa: E402
-from .sprite import Sprite  # noqa: E402
+from .sprite import LoteSprites, Sprite  # noqa: E402
 from .transformacao import Transformacao  # noqa: E402
 
 __all__ = ["Camera2D", "Cena", "Componente", "GameObject", "Transform", "SpriteRenderer", "Colisor",
            "CorpoRigido", "Animador", "CameraSegue", "CameraPrincipal", "TextoUI", "CamadasFisica", "Piscar",
            "TempoDeVida", "EmissorParticulas", "FundoRolante", "FonteAudio", "MapaTiles", "Luz2D", "ProjetorSombra2D", "ListaRenderizacao",
-           "Sprite", "Transformacao", "Motor", "Textura"]
+           "Sprite", "LoteSprites", "Transformacao", "Motor", "Textura"]
 
 
 def __getattr__(nome):

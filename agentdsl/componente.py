@@ -264,10 +264,12 @@ def _nome(v) -> str:
 class ComportamentoAgente(Componente):
     """Liga o GameObject a um agente: ``modelo`` (cria instância) ou ``agente`` (único)."""
 
-    CAMPOS = {"modelo": "str", "agente": "str", "olhar_movimento": "bool", "frente_do_sprite": "float"}
+    CAMPOS = {"modelo": "str", "agente": "str", "olhar_movimento": "bool", "espelhar_movimento": "bool",
+              "frente_do_sprite": "float"}
     modelo = ""
     agente = ""
     olhar_movimento = True     # gira o sprite para a direção em que anda
+    espelhar_movimento = False # em vez de girar, só espelha (esquerda/direita): personagens desenhados de frente
     frente_do_sprite = 0.0     # para onde o desenho aponta (graus): 0 = direita, 90 = cima, -90 = baixo
     MENU = "AgentDSL"
 
@@ -397,6 +399,10 @@ class ComportamentoAgente(Componente):
                 self._vel(s * vel * dx / d, s * vel * dy / d)
         if self.giro:
             self.transform.rotacao += self.giro * dt
+        elif self.espelhar_movimento:
+            if self.rb is not None and abs(self.rb.vx) > 1 and self.render is not None:
+                olha_esquerda = abs(self.frente_do_sprite) > 90     # o desenho aponta para a esquerda
+                self.render.virar_x = (self.rb.vx < 0) != olha_esquerda
         elif self.olhar_movimento and self.rb is not None and (self.rb.vx or self.rb.vy):
             self.transform.rotacao = math.degrees(math.atan2(self.rb.vy, self.rb.vx)) - self.frente_do_sprite
 

@@ -10,9 +10,10 @@
 //    jogador_perto      jogador a menos de alcance(R) (se o agente tiver alcance)
 //    segundo(S) / minuto(M)   relógio da partida (só o diretor recebe)
 //
-//  Ações do jogo: ferir_jogador(D), soltar_xp(N), atirar_no_jogador(D, V),
-//    atirar_mais_proximo(D, V, Qtd, Perfura), serras(Qtd, D, Raio, Vel),
-//    onda_de_choque(D, Raio), vencer
+//  Ações do jogo: ferir_jogador(D), soltar_xp(N), soltar_bau, atirar_no_jogador(D, V),
+//    atirar_magia(D, V, Qtd), atirar_mais_proximo(D, V, Qtd, Perfura),
+//    atirar_direcao(D, V, Qtd, Perfura), serras(Qtd, D, Raio, Vel),
+//    onda_de_choque(D, Raio), aura(Raio), queimar(D), relampago(D, Qtd), vencer
 //  Ações da engine: perseguir, parar, piscar, cor, morrer, temporizador,
 //    invocar, invocar_aqui, imprimir ...
 // =====================================================================
@@ -81,7 +82,122 @@ modelo chefe : zumbi {
     +atingido(D) : vida(V) & V > D & V - D < 700 & fase(1)
         <- -+fase(2); -+vida(V - D); perseguir(jogador, 90); cor(1, 0.45, 0.45);
            imprimir("O chefe ficou FURIOSO!").
-    +atingido(D) : vida(V) & V <= D <- soltar_xp(80); vencer; morrer.
+    +atingido(D) : vida(V) & V <= D <- soltar_xp(80); soltar_bau; imprimir("O chefe caiu! Mas algo pior vem aí..."); morrer.
+}
+
+// --- Enxames: muitos, fracos e rápidos. Ficam na camada física "enxame", que não empurra
+//     os outros inimigos (por isso cabem centenas deles na tela).
+modelo morcego : zumbi {
+    vida(4).
+    dano(4).
+    +nasceu <- perseguir(jogador, 165).
+}
+
+modelo rato : zumbi {
+    vida(3).
+    dano(3).
+    +nasceu <- perseguir(jogador, 125).
+}
+
+// Fantasma: atravessa as pedras e os outros monstros (camada física "fantasma").
+modelo fantasma : zumbi {
+    vida(16).
+    dano(9).
+    xp(2).
+    +nasceu <- perseguir(jogador, 68).
+}
+
+modelo goblin : zumbi {
+    vida(18).
+    dano(7).
+    xp(2).
+    +nasceu <- perseguir(jogador, 112).
+}
+
+// Aranha: anda devagar e de tempos em tempos dá um bote.
+modelo aranha : zumbi {
+    vida(14).
+    dano(7).
+    xp(2).
+    +nasceu <- perseguir(jogador, 60); temporizador(2.5, bote).
+    +bote <- -bote; perseguir(jogador, 290); temporizador(0.35, fim_bote).
+    +fim_bote <- -fim_bote; perseguir(jogador, 60); temporizador(2.5, bote).
+}
+
+// Slime: quando morre se divide em dois slimes pequenos.
+modelo slime : zumbi {
+    vida(26).
+    dano(6).
+    xp(2).
+    +nasceu <- perseguir(jogador, 55).
+    +atingido(D) : vida(V) & V <= D <- soltar_xp(2); invocar_aqui(slime_mini, 2); morrer.
+}
+
+modelo slime_mini : zumbi {
+    vida(7).
+    dano(4).
+    +nasceu <- perseguir(jogador, 85).
+}
+
+// Ogro: muita vida; ferido, fica bravo e corre.
+modelo ogro : zumbi {
+    vida(170).
+    dano(22).
+    xp(10).
+    bravo(0).
+    +nasceu <- perseguir(jogador, 42).
+    +atingido(D) : vida(V) & V > D & V - D < 80 & bravo(0)
+        <- -+bravo(1); -+vida(V - D); perseguir(jogador, 75); cor(1, 0.6, 0.6).
+}
+
+// Cultista: para quando o jogador chega perto e lança três bolas de magia.
+modelo cultista : zumbi {
+    vida(22).
+    dano(5).
+    xp(4).
+    alcance(380).
+    +nasceu <- perseguir(jogador, 70).
+    +jogador_perto <- parar; +conjurando; temporizador(1.1, feitico).
+    -jogador_perto <- -conjurando; perseguir(jogador, 70).
+    +feitico : conjurando <- -feitico; atirar_magia(8, 230, 3); temporizador(2.2, feitico).
+    +feitico <- -feitico.
+}
+
+// Demônio: chama morcegos sem parar e deixa um baú.
+modelo demonio : zumbi {
+    vida(320).
+    dano(24).
+    xp(25).
+    +nasceu <- perseguir(jogador, 72); temporizador(4, chamar); imprimir("Um demônio surgiu!").
+    +chamar <- -chamar; invocar_aqui(morcego, 5); temporizador(6, chamar).
+    +atingido(D) : vida(V) & V <= D <- soltar_xp(25); soltar_bau; morrer.
+}
+
+// Mímico: um baú com pernas que FOGE do jogador. Se pegar a tempo, ganha um baú.
+modelo mimico : zumbi {
+    vida(90).
+    dano(0).
+    xp(15).
+    +nasceu <- fugir(jogador, 92); temporizador(22, escapar); imprimir("Um baú vivo! Pegue antes que fuja!").
+    +tocando_jogador <- fugir(jogador, 92).
+    +escapar <- imprimir("O mímico escapou..."); morrer.
+    +atingido(D) : vida(V) & V <= D <- soltar_xp(15); soltar_bau; morrer.
+}
+
+// O chefe final (minuto 8): chama reforços, solta chuvas de magia e tem duas fases.
+modelo senhor : zumbi {
+    vida(5000).
+    dano(40).
+    xp(200).
+    fase(1).
+    +nasceu <- perseguir(jogador, 48); temporizador(4, chamar); temporizador(3, chuva);
+               imprimir("O SENHOR DAS TREVAS DESPERTOU!").
+    +chamar : fase(F) <- -chamar; invocar_aqui(morcego, 6 * F); invocar_aqui(fantasma, F); temporizador(5, chamar).
+    +chuva : fase(F) <- -chuva; atirar_magia(14, 200, 8 + 4 * F); temporizador(3.5 - F, chuva).
+    +atingido(D) : vida(V) & V > D & V - D < 2500 & fase(1)
+        <- -+fase(2); -+vida(V - D); perseguir(jogador, 78); cor(1, 0.35, 0.8);
+           imprimir("O Senhor das Trevas ficou furioso!").
+    +atingido(D) : vida(V) & V <= D <- soltar_xp(200); vencer; morrer.
 }
 
 
@@ -109,29 +225,70 @@ agente bomba {
                           temporizador(3.6 - 0.45 * N, pronta).
 }
 
+// Facas no sentido em que o jogador anda (leque que cresce com o nível).
+agente faca {
+    nivel(0).
+    +nivel(1) <- temporizador(0.3, pronta).
+    +pronta : nivel(N) <- -pronta; atirar_direcao(10 + 3 * N, 720, N, 1 + N / 3);
+                          temporizador(0.95 - 0.09 * N, pronta).
+}
+
+// Aura de fogo: o nível 1 liga o "tique" de dano; os outros só aumentam o raio.
+agente aura {
+    nivel(0).
+    +nivel(1) <- aura(80); temporizador(0.5, tique).
+    +nivel(N) : N > 1 <- aura(65 + 16 * N).
+    +tique : nivel(N) <- -tique; queimar(3 + 3 * N); temporizador(0.5, tique).
+}
+
+// Relâmpago: raios em inimigos aleatórios perto do jogador.
+agente raio {
+    nivel(0).
+    +nivel(1) <- temporizador(1, pronta).
+    +pronta : nivel(N) <- -pronta; relampago(18 + 9 * N, 1 + N / 2 + N / 4);
+                          temporizador(2.6 - 0.3 * N, pronta).
+}
+
 
 // ------------------------------ DIRETORES -----------------------------
 // Recebem segundo(S) e minuto(M). Em cada evento vale o PRIMEIRO plano
 // aplicável, então a ordem dos planos define as fases da partida.
 
-// A horda: zumbis e corredores todo segundo, cada vez mais.
+// A horda: cada vez mais monstros, e de mais tipos, conforme o tempo passa.
 agente diretor {
-    +segundo(S) : S < 30  <- invocar(zumbi, 1).
-    +segundo(S) : S < 80  <- invocar(zumbi, 2).
-    +segundo(S) : S < 150 <- invocar(zumbi, 2); invocar(corredor, 1).
-    +segundo(S) : S < 240 <- invocar(zumbi, 3); invocar(corredor, 1).
-    +segundo(_S)          <- invocar(zumbi, 3); invocar(corredor, 2).
+    +segundo(S) : S < 20  <- invocar(zumbi, 2).
+    +segundo(S) : S < 60  <- invocar(zumbi, 2); invocar(morcego, 2).
+    +segundo(S) : S < 120 <- invocar(zumbi, 3); invocar(corredor, 1); invocar(rato, 3).
+    +segundo(S) : S < 180 <- invocar(zumbi, 3); invocar(goblin, 2); invocar(morcego, 3).
+    +segundo(S) : S < 300 <- invocar(zumbi, 4); invocar(goblin, 2); invocar(fantasma, 1); invocar(rato, 4).
+    +segundo(S) : S < 420 <- invocar(zumbi, 4); invocar(goblin, 3); invocar(slime, 1); invocar(morcego, 5).
+    +segundo(_S)          <- invocar(zumbi, 5); invocar(goblin, 3); invocar(fantasma, 2); invocar(morcego, 6);
+                             invocar(rato, 4).
 
-    +minuto(1) <- imprimir("Os corredores estão chegando...").
+    +minuto(1) <- imprimir("Morcegos e ratos estão chegando...").
     +minuto(4) <- invocar(chefe, 1).
-    +minuto(6) <- vencer.
+    +minuto(8) <- invocar(senhor, 1).
+    +minuto(10) <- vencer.
 }
 
 // A elite: aparece de tempos em tempos (operador % = resto da divisão).
+// Em cada evento vale só o PRIMEIRO plano aplicável, então os grupos raros vêm antes.
 agente elite {
-    +segundo(S) : S >= 60 & S % 20 == 0  <- invocar(corredor, 8); imprimir("Bando de corredores!").
-    +segundo(S) : S >= 90 & S % 6 == 0   <- invocar(atirador, 1).
+    +segundo(S) : S >= 240 & S % 45 == 0 <- invocar(demonio, 1).
+    +segundo(S) : S >= 200 & S % 15 == 0 <- invocar(ogro, 1).
+    +segundo(S) : S >= 150 & S % 12 == 0 <- invocar(cultista, 1 + S / 180).
     +segundo(S) : S >= 120 & S % 10 == 0 <- invocar(brutamontes, 1 + S / 120).
+    +segundo(S) : S >= 100 & S % 9 == 0  <- invocar(slime, 2).
+    +segundo(S) : S >= 90 & S % 6 == 0   <- invocar(atirador, 1).
+    +segundo(S) : S >= 75 & S % 8 == 0   <- invocar(aranha, 2).
+    +segundo(S) : S >= 60 & S % 20 == 0  <- invocar(corredor, 10); imprimir("Bando de corredores!").
     +minuto(2) <- imprimir("Atiradores na área!").
-    +minuto(3) <- imprimir("Brutamontes à vista.").
+    +minuto(3) <- imprimir("Brutamontes e cultistas à vista.").
+}
+
+// Os enxames: nuvens enormes de morcegos, pragas de ratos e o mímico de vez em quando.
+agente enxames {
+    +segundo(S) : S >= 45 & S % 70 == 0  <- invocar(mimico, 1).
+    +segundo(S) : S >= 30 & S % 25 == 0  <- invocar(morcego, 30 + S / 6); imprimir("Nuvem de morcegos!").
+    +segundo(S) : S >= 50 & S % 30 == 5  <- invocar(rato, 40 + S / 5); imprimir("Uma praga de ratos!").
 }

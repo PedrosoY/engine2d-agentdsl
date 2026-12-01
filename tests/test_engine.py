@@ -245,8 +245,8 @@ def test_particulas_nascem_andam_e_somem():
                               vida_variacao=0, destruir_ao_fim=True, area_largura=40)])
         m.passo(1 / 60)
         em = go.obter(EmissorParticulas)
-        assert em.quantidade == 20 and len(cena.lista) == 20
-        xs = {round(p[0].x) for p in em._vivas}
+        assert em.quantidade == 20 and len(cena.lista) == 1     # as 20 entram como UM bloco de instâncias
+        xs = {round(x) for x in em.posicoes[:, 0]}
         assert len(xs) > 5                       # nasceram espalhadas na área de 40 px
         for _ in range(30):
             m.passo(1 / 60)
@@ -258,7 +258,7 @@ def test_particulas_nascem_andam_e_somem():
         assert go2.obter(EmissorParticulas).quantidade > 0
         go2.ativo = False
         m.passo(1 / 60)
-        assert go2.obter(EmissorParticulas).quantidade == 0 and len(cena.lista) == 0
+        assert go2.obter(EmissorParticulas).quantidade == 0 and not cena.lista.ordenados()[0].visivel
     finally:
         m.encerrar()
 
@@ -525,3 +525,36 @@ def test_sorveteria_do_zero(tmp_path):
     finally:
         proj.descarregar()
         os.chdir(cwd)
+
+
+@pytest.mark.gpu
+def test_lote_com_varias_texturas_mantem_a_ordem(tmp_path):
+    """Sprites de texturas diferentes intercalados na ordem de desenho cabem no mesmo lote (até 8
+    texturas por chamada) e quem vem por último continua por cima; com mais de 8 texturas o lote
+    quebra, mas a ordem não muda."""
+    pytest.importorskip("OpenGL")
+    from PIL import Image
+    from engine2d import Sprite, Textura
+    m = _motor_oculto(tamanho=(200, 100))
+    try:
+        cena = Cena()
+        m.carregar_cena(cena)
+        m.camera.x, m.camera.y = 100, 50
+        cores = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (255, 0, 255),
+                 (0, 255, 255), (128, 0, 0), (0, 128, 0), (0, 0, 128), (128, 128, 0)]
+        texs = [Textura.cor_solida((*c, 255)) for c in cores]
+        # esquerda: 3 texturas intercaladas A B A B A ... a última (azul... aqui: índice 2) por cima
+        for i, t in enumerate([texs[0], texs[1], texs[0], texs[1], texs[2]]):
+            cena.lista.adicionar(Sprite(t, 50, 50, camada=i, largura=40, altura=40))
+        # direita: 10 texturas empilhadas, a última por cima
+        for i, t in enumerate(texs):
+            cena.lista.adicionar(Sprite(t, 150, 50, camada=i, largura=40, altura=40))
+        m.passo(1 / 60)
+        assert m.renderizador.stats.chamadas_desenho == 3     # 2 lotes do mundo (10 texturas > 8) + UI
+        m.capturar_tela(str(tmp_path / "t.png"))
+        m.passo(1 / 60)                                       # a captura sai no fim do quadro seguinte
+        img = Image.open(tmp_path / "t.png").convert("RGB")
+        assert img.getpixel((50, 50)) == cores[2]
+        assert img.getpixel((150, 50)) == cores[9]
+    finally:
+        m.encerrar()

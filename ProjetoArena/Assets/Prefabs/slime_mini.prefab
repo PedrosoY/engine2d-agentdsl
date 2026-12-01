@@ -1,0 +1,58 @@
+{
+  "nome": "slime_mini",
+  "tag": "inimigo",
+  "transform": {
+    "x": 0,
+    "y": 0,
+    "escala_x": 0.45,
+    "escala_y": 0.45
+  },
+  "componentes": [
+    {
+      "tipo": "SpriteRenderer",
+      "campos": {
+        "imagem": "Assets/Sprites/Monstros/slime.png",
+        "camada": 2,
+        "cor": [
+          0.7,
+          1,
+          0.7,
+          1
+        ]
+      }
+    },
+    {
+      "tipo": "CorpoRigido",
+      "campos": {
+        "massa": 1
+      }
+    },
+    {
+      "tipo": "Colisor",
+      "campos": {
+        "raio": 22,
+        "camada_fisica": "inimigo"
+      }
+    },
+    {
+      "tipo": "Inimigo",
+      "campos": {
+        "raio_toque": 22
+      }
+    },
+    {
+      "tipo": "Piscar",
+      "campos": {}
+    },
+    {
+      "tipo": "ComportamentoAgente",
+      "campos": {
+        "modelo": "slime_mini",
+        "olhar_movimento": false,
+        "espelhar_movimento": true,
+        "frente_do_sprite": 0.0
+      }
+    }
+  ],
+  "filhos": []
+}

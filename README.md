@@ -11,7 +11,7 @@ Três jogos completos mostram as duas partes funcionando juntas:
 
 | Jogo | Estilo | Comportamento em DSL |
 |---|---|---|
-| **Arena dos Sobreviventes** (`ProjetoArena/`) | Vampire Survivors | 5 tipos de inimigo (com herança), chefe com 2 fases, 3 armas que sobem de nível, 2 "diretores" de ondas |
+| **Arena dos Sobreviventes** (`ProjetoArena/`) | Vampire Survivors | 16 tipos de inimigo (com herança): enxames de morcegos e ratos, slime que se divide, aranha que dá bote, cultista que lança magia, demônio que chama morcegos, mímico que foge; 2 chefes com 2 fases; 6 armas que sobem de nível; itens (poção, ímã, baú); 3 "diretores" de ondas; até 700 inimigos vivos |
 | **Defesa da Base** (`ProjetoTorres/`) | Bloons TD | 7 inimigos que se dividem ao morrer (tanque → soldados), 4 torres com 3 níveis de melhoria, 15 ondas + modo infinito |
 | **Fábrica de Sorvete** (`ProjetoSorveteria/`) | The Farmer Was Replaced + Papa's Freezeria | começa com a fábrica vazia; o jogador **programa os robôs em janelas de código flutuantes** (uma para todos ou uma por robô); cada sorvete passa por casquinha → sorvete → massa → bater → calda → coberturas, e **qualquer etapa pode falhar** (tratada com objetivos `+!g`/`-!g`); árvore com estações, cardápio e partes da linguagem; **robôs passam o sorvete pela bancada** (multiagente) e um gerente compra sozinho; erros comuns com mensagem de iniciante |
 
@@ -116,7 +116,7 @@ Também são projetos do editor, prontos para abrir pela tela inicial (ou `pytho
 
 | Projeto | O que tem |
 |---|---|
-| `ProjetoArena/` — Arena dos Sobreviventes (estilo Vampire Survivors) | `Assets/Agentes/arena.agt` com inimigos, chefe, armas e ondas; scripts `Jogador`, `Inimigo`, `Armas`, `Gema`, `GerenteArena`, `Comum`; um prefab por inimigo |
+| `ProjetoArena/` — Arena dos Sobreviventes (estilo Vampire Survivors) | `Assets/Agentes/arena.agt` com inimigos, chefes, armas e ondas; scripts `Jogador`, `Inimigo`, `Armas`, `Itens`, `Gema`, `GerenteArena`, `Comum`; um prefab por inimigo; chão em `Assets/Fases/chao.mapa` (`MapaTiles`); camadas físicas `enxame` e `fantasma` (não empurram a horda) |
 | `ProjetoTorres/` — Defesa da Base (estilo Bloons TD) | `Assets/Agentes/torres.agt` com inimigos que se dividem, torres e melhorias, 15 ondas; scripts `Mapa`, `Inimigos`, `Torres`, `GerenteTD`, `Comum`; prefabs de inimigos e torres |
 | `ProjetoPlataforma/` — Pulo Verde (plataforma estilo Mario) | montado pelo editor (`montar_plataforma.py`); fase em `Assets/Fases/fase1.mapa` (componente `MapaTiles`); física com gravidade, chão, paredes e plataformas atravessáveis; `plataforma.agt` com slime, caracol, abelha, sapo, blocos "?" e o agente da fase; arte Kenney *New Platformer Pack* (CC0) |
 | `ProjetoNavinha/` — Navinha (shoot 'em up) | montado inteiro pelo editor (`montar_navinha.py` + robô do editor); `Assets/Agentes/navinha.agt` com 6 inimigos (herança), chefe de 3 fases e o diretor das ondas; partículas, fundo rolante e som; arte Kenney *Space Shooter Redux* (CC0) |
@@ -134,6 +134,12 @@ python -m pytest
 ```
 ```powershell
 python benchmark_engine.py
+```
+```powershell
+python benchmark_capacidade.py
+```
+```powershell
+python benchmark_arena.py
 ```
 
 ---
@@ -208,6 +214,13 @@ Sprite → transformação M = T·R·S → **culling** → agrupamento → verte
   pixel (`gl_FragCoord` → coordenada no mapa de luz). Sprites com `receber_luz = False` ignoram as luzes e
   `aditivo = True` usa `GL_SRC_ALPHA, GL_ONE` (brilho), agrupando os lotes por textura e modo de mistura.
 - **Tela cheia**: o jogo é desenhado num FBO na sua resolução e esse quadro é ampliado para o monitor.
+- **Lote com várias texturas**: até 8 texturas ficam ligadas ao mesmo tempo (unidades 0–7) e cada instância
+  leva o número do seu "slot"; o fragment shader escolhe a textura por esse número. Sprites de imagens
+  diferentes, intercalados na ordem de desenho, cabem na mesma chamada (o mapa de luz fica na unidade 15).
+- **Uma passada por quadro**: os dados de todos os sprites (pose, cor, região, textura) são lidos numa única
+  passada e o culling, as matrizes e o buffer de instâncias são feitos no numpy.
+- **Partículas como bloco** (`LoteSprites`): o `EmissorParticulas` guarda as partículas em arrays do numpy
+  (posição, velocidade, idade...) e entra na lista de desenho como UM item, copiado direto para o buffer.
 
 ## Parte 2 — AgentDSL (Compiladores)
 
@@ -294,6 +307,21 @@ um mundo 2×2 ele compensa. O restante do tempo é a atualização dos 20 000 ob
 **Jogos** (simulações automáticas): Arena com ~110 inimigos vivos: p50 10,6 ms/quadro; Defesa da Base
 nas ondas finais: p50 10,2 ms, p95 16,4 ms.
 
+**Capacidade** (26/11/2026, `benchmark_capacidade.py`): N GameObjects com SpriteRenderer, 4 imagens
+intercaladas, metade se mexendo. Antes = lote quebrado pela ordem da Hierarchy (1 draw call por sprite).
+
+| sprites | antes (ms/quadro) | depois (ms/quadro) | draw calls antes → depois |
+|---:|---:|---:|---:|
+| 1 000 | 86,9 (11 FPS) | 14,4 (69 FPS) | 1 001 → 2 |
+| 5 000 | 431 | 69,7 | 5 001 → 2 |
+| 20 000 | 1 862 | 279 | 20 001 → 2 |
+
+Partículas (`--particulas`, 10 emissores): ~10 mil vivas a 70 FPS; 50 mil a 20 FPS.
+Arena (`benchmark_arena.py`, inimigos com agente da DSL + física): 500 inimigos a ~33 FPS e 1 000 a
+~16 FPS (antes, 1 000 zumbis davam ~10 FPS). Ajudaram: o chão em `MapaTiles` (1 681 objetos de grama
+viraram sprites sem GameObject), a física guardando centro/escala/corpo de cada colisor uma vez por passo,
+e os enxames numa camada física que não empurra os outros inimigos.
+
 **AgentDSL**
 
 | medida | valor |
@@ -308,6 +336,6 @@ percepção para detectar mudanças e controlar temporizadores à mão; na DSL i
 
 ## Créditos
 
-Arte: [Kenney](https://kenney.nl) — *Top-down Shooter* e *Tower Defense (Top-Down)*,
-licença CC0 (domínio público). Os efeitos `anel.png`, `brilho.png` e `sombra.png`
+Arte: [Kenney](https://kenney.nl) — *Top-down Shooter*, *Tower Defense (Top-Down)*, *Tiny Dungeon*
+(monstros e itens da Arena) e *Particle Pack* (faíscas, magia, chamas, relâmpago), licença CC0 (domínio público). Os efeitos `anel.png`, `brilho.png` e `sombra.png`
 são gerados por código.

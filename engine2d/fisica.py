@@ -11,6 +11,9 @@ testados, o que reduz o custo de O(n²) para ~O(n) quando os objetos estão
 espalhados.
 Fase estreita: círculo×círculo, caixa×caixa e círculo×caixa, devolvendo o
 vetor mínimo de separação (MTV).
+Obstáculos parados: um colisor sem corpo (ou com corpo estático) que ficou parado por alguns passos vai
+para uma grade guardada, calculada uma vez só; pares entre dois parados não são testados. Se ele voltar
+a se mexer (a chave da pose mudou), sai da grade guardada e volta a ser lido a cada passo.
 Resposta: colisores sólidos com CorpoRigido são afastados pelo MTV, divididos
 na proporção inversa das massas. Gatilhos só geram eventos.
 Eventos: ao_entrar_colisao / ao_sair_colisao em todos os componentes dos dois objetos.
@@ -33,6 +36,12 @@ class Fisica:
         self.gravidade = (0.0, 0.0)      # px/s² (o projeto define; jogos de cima não têm gravidade)
         self.passo_max = 10.0            # deslocamento máximo por subpasso (px)
         self.max_subpassos = 6
+        self._colide: dict = {}          # (camada_a, camada_b) → bool, para não montar frozenset a cada par
+        self._parados: dict = {}         # colisor parado → [chave da pose, info, células]
+        self._candidatos: dict = {}      # colisor sem corpo que pode ficar parado → [chave, passos parado]
+        self._grade_parados: dict = {}
+        self._grade_suja = True
+        self.passos_para_parar = 20
 
     # --- registro ---------------------------------------------------------
     def registrar_colisor(self, c):
@@ -41,6 +50,9 @@ class Fisica:
     def remover_colisor(self, c):
         if c in self.colisores:
             self.colisores.remove(c)
+        if self._parados.pop(c, None) is not None:
+            self._grade_suja = True
+        self._candidatos.pop(c, None)
         # avisa "saiu" para quem estava encostando
         for par in [p for p in self._contatos if c in p]:
             self._contatos.discard(par)
@@ -59,9 +71,13 @@ class Fisica:
     def ignorar(self, camada_a: str, camada_b: str) -> None:
         """Camadas que nunca colidem entre si (matriz de colisão)."""
         self._ignorar.add(frozenset((camada_a, camada_b)))
+        self._colide.clear()
 
     def colidem(self, a: str, b: str) -> bool:
-        return frozenset((a, b)) not in self._ignorar
+        r = self._colide.get((a, b))
+        if r is None:
+            r = self._colide[(a, b)] = frozenset((a, b)) not in self._ignorar
+        return r
 
     # --- consultas ------------------------------------------------------------
     def consultar_circulo(self, x, y, raio, camada: str | None = None) -> list:
@@ -152,48 +168,121 @@ class Fisica:
                 _avisar(a, b, "ao_sair_colisao")
                 _avisar(b, a, "ao_sair_colisao")
 
+    def _ler(self, c):
+        """[cx, cy, escala, corpo, meia largura, meia altura] do colisor agora."""
+        x, y = c.centro()
+        e = c.escala()
+        if c.forma == "circulo":
+            hw = hh = c.raio * e
+        else:
+            hw, hh = c.largura * e / 2, c.altura * e / 2
+        return [x, y, e, c.gameobject.obter("CorpoRigido"), hw, hh]
+
+    def _celulas(self, i):
+        inv = 1.0 / self.celula
+        floor = math.floor
+        x, y, hw, hh = i[0], i[1], i[4], i[5]
+        return [(gx, gy) for gx in range(int(floor((x - hw) * inv)), int(floor((x + hw) * inv)) + 1)
+                for gy in range(int(floor((y - hh) * inv)), int(floor((y + hh) * inv)) + 1)]
+
+    def _separar_parados(self, ativos):
+        """Divide os colisores em parados (da grade guardada) e móveis (lidos neste passo)."""
+        moveis = []
+        vivos = set()
+        for c in ativos:
+            rb = c.gameobject.obter("CorpoRigido")
+            if rb is not None and rb.tipo != "estatico":
+                moveis.append(c)
+                continue
+            vivos.add(c)
+            chave = c.gameobject.transform.chave_pose() + (c.raio, c.largura, c.altura, c.dx, c.dy, c.forma)
+            p = self._parados.get(c)
+            if p is not None:
+                if p[0] == chave:
+                    continue
+                del self._parados[c]               # voltou a se mexer
+                self._grade_suja = True
+                self._candidatos[c] = [chave, 0]
+                moveis.append(c)
+                continue
+            cand = self._candidatos.get(c)
+            if cand is None or cand[0] != chave:
+                self._candidatos[c] = [chave, 0]
+                moveis.append(c)
+                continue
+            cand[1] += 1
+            if cand[1] < self.passos_para_parar:
+                moveis.append(c)
+                continue
+            del self._candidatos[c]                # ficou parado: entra na grade guardada
+            info = self._ler(c)
+            self._parados[c] = [chave, info, self._celulas(info)]
+            self._grade_suja = True
+        for c in [c for c in self._parados if c not in vivos]:   # desligados / fora da cena
+            del self._parados[c]
+            self._grade_suja = True
+        if self._grade_suja:
+            grade = defaultdict(list)
+            for c, (_, _, cels) in self._parados.items():
+                for cel in cels:
+                    grade[cel].append(c)
+            self._grade_parados = grade
+            self._grade_suja = False
+        return moveis
+
     def _detectar_e_resolver(self) -> set:
         ativos = [c for c in self.colisores if c.habilitado and c.gameobject.ativo_na_hierarquia]
-        # Fase ampla: grade espacial
+        moveis = self._separar_parados(ativos)
+        parados = self._parados
+        grade_parados = self._grade_parados
+        # Cada colisor móvel é lido UMA vez por passo: [cx, cy, escala, corpo, meia largura, meia altura],
+        # que os testes de par reaproveitam. Quando um par é separado, o centro guardado anda junto.
+        info = {}
         grade: dict[tuple, list] = defaultdict(list)
-        caixas = {}
         inv = 1.0 / self.celula
-        for c in ativos:
-            x0, y0, x1, y1 = c.aabb()
-            caixas[c] = (x0, y0, x1, y1)
-            for i in range(int(math.floor(x0 * inv)), int(math.floor(x1 * inv)) + 1):
-                for j in range(int(math.floor(y0 * inv)), int(math.floor(y1 * inv)) + 1):
-                    grade[(i, j)].append(c)
+        floor = math.floor
+        for c in moveis:
+            i = info[c] = self._ler(c)
+            x, y, hw, hh = i[0], i[1], i[4], i[5]
+            for gx in range(int(floor((x - hw) * inv)), int(floor((x + hw) * inv)) + 1):
+                for gy in range(int(floor((y - hh) * inv)), int(floor((y + hh) * inv)) + 1):
+                    grade[(gx, gy)].append(c)
 
         vistos = set()
         contatos = set()
         testados = 0
-        for lista in grade.values():
+        colidem = self.colidem
+
+        def testar(a, ia, b, ib):
+            nonlocal testados
+            if a.gameobject is b.gameobject or not colidem(a.camada_fisica, b.camada_fisica):
+                return
+            # caixas (AABB) precisam se sobrepor antes do teste exato
+            if abs(ia[0] - ib[0]) > ia[4] + ib[4] or abs(ia[1] - ib[1]) > ia[5] + ib[5]:
+                return
+            par = (a, b) if id(a) < id(b) else (b, a)
+            if par in vistos:
+                return
+            vistos.add(par)
+            testados += 1
+            mtv = _intersecao(a, b, ia, ib)
+            if mtv is None:
+                return
+            contatos.add(par)
+            if not a.gameobject.destruido and not b.gameobject.destruido and not (a.gatilho or b.gatilho):
+                _separar(a, b, mtv, ia, ib)
+
+        for cel, lista in grade.items():
             n = len(lista)
-            if n < 2:
-                continue
+            fixos = grade_parados.get(cel, ())
             for i in range(n):
                 a = lista[i]
+                ia = info[a]
                 for k in range(i + 1, n):
                     b = lista[k]
-                    par = (a, b) if id(a) < id(b) else (b, a)
-                    if par in vistos:
-                        continue
-                    vistos.add(par)
-                    if a.gameobject is b.gameobject or not self.colidem(a.camada_fisica, b.camada_fisica):
-                        continue
-                    # AABBs precisam se sobrepor antes do teste exato
-                    ax0, ay0, ax1, ay1 = caixas[a]
-                    bx0, by0, bx1, by1 = caixas[b]
-                    if ax1 < bx0 or bx1 < ax0 or ay1 < by0 or by1 < ay0:
-                        continue
-                    testados += 1
-                    mtv = _intersecao(a, b)
-                    if mtv is None:
-                        continue
-                    contatos.add(par)
-                    if not a.gameobject.destruido and not b.gameobject.destruido and not (a.gatilho or b.gatilho):
-                        _separar(a, b, mtv)
+                    testar(a, ia, b, info[b])
+                for b in fixos:                    # móvel × parado (parado × parado nunca é testado)
+                    testar(a, ia, b, parados[b][1])
         self.pares_testados = testados
         return contatos
 
@@ -207,11 +296,11 @@ def _avisar(c, outro, metodo):
             getattr(comp, metodo)(outro)
 
 
-def _intersecao(a, b):
-    """Vetor (dx, dy) que, aplicado a ``b``, o separa de ``a``; None se não há contato."""
-    ax, ay = a.centro()
-    bx, by = b.centro()
-    ea, eb = a.escala(), b.escala()
+def _intersecao(a, b, ia=None, ib=None):
+    """Vetor (dx, dy) que, aplicado a ``b``, o separa de ``a``; None se não há contato.
+    ``ia``/``ib``: centro e escala já lidos no passo (senão são lidos agora)."""
+    ax, ay, ea = ia[:3] if ia else (*a.centro(), a.escala())
+    bx, by, eb = ib[:3] if ib else (*b.centro(), b.escala())
     if a.forma == "circulo" and b.forma == "circulo":
         ra, rb = a.raio * ea, b.raio * eb
         dx, dy = bx - ax, by - ay
@@ -233,9 +322,7 @@ def _intersecao(a, b):
     # círculo x caixa
     inverter = a.forma == "circulo"
     caixa, circ = (b, a) if inverter else (a, b)
-    cx, cy = caixa.centro()
-    ox, oy = circ.centro()
-    ec, eo = caixa.escala(), circ.escala()
+    (cx, cy, ec), (ox, oy, eo) = ((bx, by, eb), (ax, ay, ea)) if inverter else ((ax, ay, ea), (bx, by, eb))
     hw, hh = caixa.largura * ec / 2, caixa.altura * ec / 2
     r = circ.raio * eo
     qx = min(max(ox, cx - hw), cx + hw)
@@ -266,8 +353,8 @@ def _so_por_cima(plataforma, corpo_col, rb, nx, ny, prof):
     return ny > 0.5 and rb.vy <= 1.0 and prof <= max(12.0, abs(rb.vy) / 30.0)
 
 
-def _separar(a, b, mtv):
-    ra, rb = _corpo(a), _corpo(b)
+def _separar(a, b, mtv, ia=None, ib=None):
+    ra, rb = (ia[3], ib[3]) if ia else (_corpo(a), _corpo(b))
     ma = 0.0 if ra is None or ra.tipo != "dinamico" else 1.0 / max(ra.massa, 1e-6)
     mb = 0.0 if rb is None or rb.tipo != "dinamico" else 1.0 / max(rb.massa, 1e-6)
     soma = ma + mb
@@ -288,6 +375,11 @@ def _separar(a, b, mtv):
     ta.y -= dy * ka
     tb.x += dx * kb
     tb.y += dy * kb
+    if ia:                                   # o centro guardado acompanha o empurrão
+        ia[0] -= dx * ka
+        ia[1] -= dy * ka
+        ib[0] += dx * kb
+        ib[1] += dy * kb
     _responder(rb, b, a, nx, ny, mb > 0)
     _responder(ra, a, b, -nx, -ny, ma > 0)
 

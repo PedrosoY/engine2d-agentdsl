@@ -1,0 +1,58 @@
+{
+  "nome": "ogro",
+  "tag": "inimigo",
+  "transform": {
+    "x": 0,
+    "y": 0,
+    "escala_x": 1.4,
+    "escala_y": 1.4
+  },
+  "componentes": [
+    {
+      "tipo": "SpriteRenderer",
+      "campos": {
+        "imagem": "Assets/Sprites/Monstros/ogro.png",
+        "camada": 2,
+        "cor": [
+          1,
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "tipo": "CorpoRigido",
+      "campos": {
+        "massa": 12
+      }
+    },
+    {
+      "tipo": "Colisor",
+      "campos": {
+        "raio": 24,
+        "camada_fisica": "inimigo"
+      }
+    },
+    {
+      "tipo": "Inimigo",
+      "campos": {
+        "raio_toque": 24
+      }
+    },
+    {
+      "tipo": "Piscar",
+      "campos": {}
+    },
+    {
+      "tipo": "ComportamentoAgente",
+      "campos": {
+        "modelo": "ogro",
+        "olhar_movimento": false,
+        "espelhar_movimento": true,
+        "frente_do_sprite": 0.0
+      }
+    }
+  ],
+  "filhos": []
+}

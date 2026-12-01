@@ -1,0 +1,58 @@
+{
+  "nome": "senhor",
+  "tag": "inimigo",
+  "transform": {
+    "x": 0,
+    "y": 0,
+    "escala_x": 3.2,
+    "escala_y": 3.2
+  },
+  "componentes": [
+    {
+      "tipo": "SpriteRenderer",
+      "campos": {
+        "imagem": "Assets/Sprites/Monstros/demonio.png",
+        "camada": 2,
+        "cor": [
+          0.75,
+          0.45,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "tipo": "CorpoRigido",
+      "campos": {
+        "massa": 60
+      }
+    },
+    {
+      "tipo": "Colisor",
+      "campos": {
+        "raio": 24,
+        "camada_fisica": "inimigo"
+      }
+    },
+    {
+      "tipo": "Inimigo",
+      "campos": {
+        "raio_toque": 24
+      }
+    },
+    {
+      "tipo": "Piscar",
+      "campos": {}
+    },
+    {
+      "tipo": "ComportamentoAgente",
+      "campos": {
+        "modelo": "senhor",
+        "olhar_movimento": false,
+        "espelhar_movimento": true,
+        "frente_do_sprite": 0.0
+      }
+    }
+  ],
+  "filhos": []
+}

@@ -246,7 +246,8 @@ def test_robo_pinta_mapa_de_tiles(robo):
 
 @pytest.mark.gpu
 def test_robo_clica_num_bloco_da_fase_e_edita(tmp_path):
-    """No Pulo Verde: clicar num bloco da fase seleciona o mapa com esse bloco no pincel; pintar muda a fase."""
+    """No Pulo Verde: um clique num bloco só seleciona o mapa (sem pincel); duplo clique põe o bloco no
+    pincel; pintar muda a fase."""
     import os
     os.environ["ENGINE2D_SEM_RECENTES"] = "1"
     from editor_visual.robo import RoboEditor
@@ -264,6 +265,8 @@ def test_robo_clica_num_bloco_da_fase_e_edita(tmp_path):
         r.quadros(2)
         bloco = lambda c, l: r.mundo(x0 + c * 64 + 32, y0 - l * 64 - 32)        # noqa: E731
         r.clicar(*bloco(5, 9))                               # um bloco de grama do chão
+        assert app.selecionado is mapa_go and app.pincel is None
+        r.clicar(*bloco(5, 9))                               # segundo clique logo depois = duplo clique
         assert app.selecionado is mapa_go and app.pincel == "G"
         r.clicar(*bloco(5, 6))                               # pinta um bloco de grama no ar
         assert mapa.letra_na_celula(5, 6) == "G"
@@ -342,3 +345,37 @@ def test_editor_fluxo_basico(tmp_path):
     texto = (proj / "Assets/Cenas/Principal.cena").read_text(encoding="utf-8")
     assert "Girador" in texto and arq.exists()
     app.motor.encerrar()
+
+
+@pytest.mark.gpu
+def test_robo_arrasta_prop_estatico_da_arena_sem_entrar_no_tilemap(tmp_path):
+    """Na Arena: clicar numa pedra (sprite estático em cima do chão em MapaTiles) seleciona a pedra, não o
+    chão; arrastar move o objeto E o sprite; clicar no chão só seleciona o mapa, sem ligar o pincel."""
+    import os
+    os.environ["ENGINE2D_SEM_RECENTES"] = "1"
+    from editor_visual.robo import RoboEditor
+    proj = tmp_path / "Arena"
+    shutil.copytree(RAIZ / "ProjetoArena", proj, ignore=shutil.ignore_patterns("Library", "Saves", "__pycache__"))
+    r = RoboEditor(proj)
+    try:
+        app = r.app
+        app.abrir_cena(proj / "Assets/Cenas/Principal.cena")
+        r.quadros(3)
+        pedra = next(go for go in app.cena.objetos if go.nome.startswith("Pedra") and go.transform.pai is not None
+                     and "Clareira" in go.transform.pai.gameobject.nome)
+        x, y = pedra.transform.posicao_mundo
+        app.cam.x, app.cam.y, app.cam.zoom = x, y, 1.0
+        r.quadros(2)
+        r.arrastar(r.mundo(x, y), r.mundo(x + 120, y + 60))
+        r.quadros(2)
+        assert app.selecionado is pedra and app.pincel is None
+        nx, ny = pedra.transform.posicao_mundo
+        assert abs(nx - (x + 120)) < 3 and abs(ny - (y + 60)) < 3
+        sp = pedra.obter("SpriteRenderer").sprite
+        assert abs(sp.x - nx) < 0.5 and abs(sp.y - ny) < 0.5          # o sprite foi junto
+        cx, cy = x + (1280 - x) * 0.4, y + (1280 - y) * 0.4               # chão entre a pedra e a clareira
+        r.clicar(*r.mundo(cx, cy))
+        assert app.selecionado is app.cena.encontrar("Chão") and app.pincel is None
+        assert app.cena.encontrar("Chão").transform.posicao_mundo == (-32.0, 2592.0)   # o chão não andou
+    finally:
+        r.fechar()

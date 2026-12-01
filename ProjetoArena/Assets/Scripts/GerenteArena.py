@@ -12,7 +12,8 @@ percepcao_dsl("segundo", "num")     # o diretor de ondas recebe o relógio da pa
 percepcao_dsl("minuto", "num")
 alvo_dsl("jogador")
 
-LIMITE_INIMIGOS = 260
+LIMITE_INIMIGOS = 700
+DIRETORES = ("diretor", "elite", "enxames")   # agentes da DSL que recebem o relógio
 ICONES = "Assets/Sprites/Icones/"
 MELHORIAS_PASSIVAS = {
     "botas": ("Botas", "+12% de velocidade", ICONES + "estrela.png"),
@@ -27,6 +28,12 @@ DESCRICAO_ARMAS = {
                ["", "1 serra orbitando", "mais dano e alcance", "+1 serra", "mais rápida", "+1 serra"]),
     "bomba": ("Onda de choque", "Assets/Sprites/Efeitos/anel.png",
               ["", "explode em volta de você", "mais dano", "raio maior", "mais frequente", "devastadora"]),
+    "faca": ("Facas", "Assets/Sprites/Efeitos/faca.png",
+             ["", "facas para onde você anda", "+1 faca", "+1 faca e perfuram", "+1 faca", "chuva de facas"]),
+    "aura": ("Aura de fogo", "Assets/Sprites/Efeitos/chama.png",
+             ["", "queima quem chega perto", "raio maior", "mais dano", "raio maior", "inferno"]),
+    "raio": ("Relâmpago", "Assets/Sprites/Efeitos/rastro.png",
+             ["", "raios em inimigos próximos", "+1 raio", "mais dano", "+1 raio e mais rápido", "tempestade"]),
 }
 NIVEL_MAX_ARMA = 5
 
@@ -40,12 +47,15 @@ class GerenteArena(Componente):
         self.tempo = 0.0
         self.segundo = -1
         self.abates = 0
+        self.inimigos_vivos = 0
+        self.raio_aura = 0.0
         self.escolhas = None
         self.niveis_pendentes = 0
         self.fim = None
         self.passivas = {k: 0 for k in MELHORIAS_PASSIVAS}
         self.srv.ponto_de_invocacao = self.ponto_de_invocacao
-        self.srv.pode_invocar = lambda modelo: len(self.cena.com_tag("inimigo")) < LIMITE_INIMIGOS or modelo == "chefe"
+        self.srv.pode_invocar = lambda modelo: (self.inimigos_vivos < LIMITE_INIMIGOS
+                                               or modelo in ("chefe", "senhor", "demonio", "mimico"))
 
     def ponto_de_invocacao(self, modelo):
         """Inimigos nascem num anel fora da tela, em volta do jogador."""
@@ -65,7 +75,7 @@ class GerenteArena(Componente):
         s = int(self.tempo)
         if s != self.segundo:
             self.segundo = s
-            for nome in ("diretor", "elite"):      # relógio → percepções dos diretores de onda
+            for nome in DIRETORES:                # relógio → percepções dos diretores de onda
                 corpo = self.srv.sis.agentes[nome].corpo
                 if corpo is not None:
                     corpo.perceber({("segundo", (s,)), ("minuto", (s // 60,))})
@@ -128,7 +138,7 @@ class GerenteArena(Componente):
         m, s = divmod(int(self.tempo), 60)
         ui.texto(W / 2, 22, f"{m:02d}:{s:02d}", 26, ancora="midtop", negrito=True)
         ui.texto(10, 20, f"Abates: {self.abates}", 18)
-        ui.texto(10, 42, f"Inimigos: {len(self.cena.com_tag('inimigo'))}  ·  FPS {self.motor.fps_medio:.0f}", 14,
+        ui.texto(10, 42, f"Inimigos: {self.inimigos_vivos}  ·  FPS {self.motor.fps_medio:.0f}", 14,
                  cor=(200, 200, 200))
         armas = "  ".join(f"{DESCRICAO_ARMAS[a][0]} {self._nivel_arma(a)}" for a in DESCRICAO_ARMAS
                           if self._nivel_arma(a) > 0)

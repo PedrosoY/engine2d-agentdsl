@@ -37,6 +37,15 @@ class Transformacao:
     sx = property(lambda s: s._sx, lambda s, v: s._set("_sx", v))
     sy = property(lambda s: s._sy, lambda s, v: s._set("_sy", v))
 
+    def definir(self, x: float, y: float, rotacao: float, sx: float, sy: float) -> None:
+        """Muda tudo de uma vez (mais barato que 5 propriedades; usado a cada quadro pelo
+        SpriteRenderer). Só suja a matriz se algo mudou."""
+        if (x != self._x or y != self._y or rotacao != self._rotacao or sx != self._sx
+                or sy != self._sy):
+            self._x, self._y, self._rotacao = float(x), float(y), float(rotacao)
+            self._sx, self._sy = float(sx), float(sy)
+            self._suja = True
+
     @property
     def posicao(self) -> tuple[float, float]:
         return self._x, self._y

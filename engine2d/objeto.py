@@ -62,6 +62,16 @@ class Transform:
         return (px + lx * c - ly * s, py + lx * s + ly * c,
                 pr + self.rotacao, psx * self.escala_x, psy * self.escala_y)
 
+    def chave_pose(self) -> tuple:
+        """Os valores LOCAIS deste transform e dos pais (sem seno/cosseno). Se a chave não mudou, a
+        pose no mundo também não: serve para saber barato se um objeto parado se mexeu."""
+        t = self
+        chave = (t.x, t.y, t.rotacao, t.escala_x, t.escala_y)
+        while t.pai is not None:
+            t = t.pai
+            chave += (t.x, t.y, t.rotacao, t.escala_x, t.escala_y)
+        return chave
+
     @property
     def posicao_mundo(self) -> tuple[float, float]:
         m = self.mundo()

@@ -93,10 +93,12 @@ layout(location = 4) in vec3 i_col2;
 layout(location = 5) in vec4 i_cor;
 layout(location = 6) in vec4 i_regiao_uv;
 layout(location = 7) in float i_iluminado;
+layout(location = 8) in float i_slot;  // qual das texturas do lote (0..SLOTS-1)
 uniform mat3 u_viewproj;
 out vec2 v_uv;
 out vec4 v_cor;
 out float v_ilum;
+flat out int v_slot;
 void main() {
     mat3 modelo = mat3(i_col0, i_col1, i_col2);
     vec3 p = u_viewproj * modelo * vec3(a_pos, 1.0);
@@ -104,6 +106,7 @@ void main() {
     v_uv = mix(i_regiao_uv.xy, i_regiao_uv.zw, a_uv);
     v_cor = i_cor;
     v_ilum = i_iluminado;
+    v_slot = int(i_slot + 0.5);
 }
 """
 
@@ -115,7 +118,7 @@ in vec2 v_uv;
 in vec4 v_cor;
 in float v_ilum;
 uniform sampler2D u_textura;
-uniform sampler2D u_luz;      // mapa de luz (unidade 1)
+uniform sampler2D u_luz;      // mapa de luz (unidade 15)
 uniform int u_com_luz;        // 0 = cena sem luzes (tudo com a cor normal)
 uniform vec4 u_vp;            // viewport (x, y, largura, altura) para achar o pixel no mapa de luz
 out vec4 cor_final;
@@ -129,6 +132,19 @@ void main() {
     }
 }
 """
+
+# Lote com várias texturas: até SLOTS_TEXTURA texturas ficam ligadas ao mesmo tempo (unidades
+# 0..SLOTS-1) e cada instância diz em qual slot está a sua. Assim sprites de imagens diferentes,
+# intercalados na ordem de desenho, cabem na MESMA chamada. (No GLSL 3.30 um vetor de samplers só
+# pode ser indexado por constante, por isso a escolha é uma cadeia de ifs.)
+SLOTS_TEXTURA = 8
+_escolha = "\n    ".join(
+    f"{'if' if i == 0 else 'else if'} (v_slot == {i}) texel = texture(u_texturas[{i}], v_uv);"
+    for i in range(SLOTS_TEXTURA))
+FRAGMENT_LOTE = (FRAGMENT
+                 .replace("uniform sampler2D u_textura;",
+                          f"uniform sampler2D u_texturas[{SLOTS_TEXTURA}];\nflat in int v_slot;")
+                 .replace("vec4 texel = texture(u_textura, v_uv);", "vec4 texel = vec4(0.0);\n    " + _escolha))
 
 # --- Iluminação 2D ------------------------------------------------------------------------------
 # Cada luz é um quad (2 x raio) desenhado no mapa de luz com mistura aditiva (as luzes se somam).

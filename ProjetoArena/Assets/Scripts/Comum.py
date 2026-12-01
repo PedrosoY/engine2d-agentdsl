@@ -1,8 +1,8 @@
-"""Peças usadas por vários scripts: efeitos, pausa, tela de fim e log da DSL.
+"""Peças usadas por vários scripts: efeitos (fumaça e faíscas), pausa, tela de fim e log da DSL.
 
 Outros scripts importam daqui com:  from Comum import criar_fumaca, painel_fim ...
 """
-from engine2d import Animador, Componente, SpriteRenderer, TempoDeVida
+from engine2d import Animador, Componente, EmissorParticulas, SpriteRenderer, TempoDeVida
 from engine2d.ui import CORES
 
 FUMACA = ["Assets/Sprites/Efeitos/fumaca1.png", "Assets/Sprites/Efeitos/fumaca2.png",
@@ -14,6 +14,23 @@ def criar_fumaca(cena, x, y, escala=1.0, camada=6):
     cena.criar("fumaça", x, y, escala=escala, componentes=[
         SpriteRenderer(imagem=FUMACA[2], camada=camada, cor=(1, 1, 1, 0.9)),
         Animador(quadros=",".join(reversed(FUMACA)), fps=14, repetir=False, destruir_ao_fim=True)])
+
+
+def faiscas(cena, x, y, n=8, cor=(1.0, 0.8, 0.3)):
+    """Faíscas em (x, y). Um emissor de partículas por cor fica guardado na cena e é reaproveitado:
+    centenas de mortes por segundo viram só partículas (arrays do numpy), sem criar objetos."""
+    emissores = cena.servicos.setdefault("faiscas", {})
+    em = emissores.get(cor)
+    if em is None or em.gameobject is None or em.gameobject.destruido:
+        go = cena.criar(f"Faíscas {cor}", 0, 0, componentes=[EmissorParticulas(
+            imagem="Assets/Sprites/Efeitos/faisca.png", taxa=0, emitindo=False, vida=0.35, vida_variacao=0.4,
+            velocidade=170, velocidade_variacao=0.6, tamanho_inicial=0.45, tamanho_final=0.05, arrasto=2.5,
+            cor_inicial=(*cor, 1.0), cor_final=(*cor, 0.0), camada=6, max_particulas=5000, aditivo=True,
+            receber_luz=False)])
+        em = go.obter(EmissorParticulas)
+        cena.iniciar_pendentes()
+        emissores[cor] = em
+    em.emitir(n, x, y)
 
 
 def criar_texto_flutuante(cena, x, y, texto, cor=(255, 230, 120)):

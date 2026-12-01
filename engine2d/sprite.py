@@ -123,3 +123,20 @@ class Sprite:
 
     def __repr__(self) -> str:
         return f"Sprite({self.nome!r}, camada={self._camada}, {self.transformacao})"
+
+
+class LoteSprites(Sprite):
+    """Muitos sprites desenhados como UM item da lista de desenho (partículas, enxames, chuva).
+
+    ``instancias`` é um array (N, 16) do numpy, uma linha por sprite, com as colunas:
+    x, y, rotação, largura, altura, cor (r, g, b, a), região uv (u0, v0, u1, v1), iluminado,
+    id da textura e aditivo. Quem cria o lote atualiza o array inteiro de uma vez (sem um objeto
+    Python por sprite); o renderizador copia as linhas direto para o buffer de instâncias, no
+    lugar do lote na ordem de desenho."""
+
+    def __init__(self, textura, nome: str | None = None, camada: int = 0):
+        super().__init__(textura, camada=camada, nome=nome)
+        self.instancias: np.ndarray | None = None
+
+    def contem_ponto(self, px: float, py: float) -> bool:
+        return False      # não é selecionável com o mouse

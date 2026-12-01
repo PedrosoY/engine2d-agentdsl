@@ -1,6 +1,7 @@
 import math
+import random
 
-from Comum import criar_fumaca
+from Comum import criar_fumaca, faiscas
 from engine2d import Componente
 from engine2d.projeto import percepcao_dsl
 
@@ -8,6 +9,9 @@ from engine2d.projeto import percepcao_dsl
 percepcao_dsl("atingido", "num")
 percepcao_dsl("tocando_jogador")
 percepcao_dsl("jogador_perto")
+
+CHANCE_POCAO = 0.008
+CHANCE_IMA = 0.004
 
 
 class Inimigo(Componente):
@@ -23,6 +27,10 @@ class Inimigo(Componente):
         self.dano_acumulado = 0.0
         self.agente = self.obter("ComportamentoAgente")
         self.jogador = self.cena.encontrar("jogador")
+        g = self.cena.servicos.get("gerente")
+        if g is not None:
+            g.inimigos_vivos += 1          # contador (mais barato que procurar pela tag a cada quadro)
+        self._contado = g is not None
 
     def receber_dano(self, d):
         self.dano_acumulado += d      # vários golpes no mesmo quadro viram um único evento
@@ -46,7 +54,20 @@ class Inimigo(Componente):
         corpo.perceber(percepcoes)                 # só o que mudou vira evento (+b / -b)
 
     def ao_destruir(self):
-        if self.cena is not None and "gerente" in self.cena.servicos:
-            x, y = self.transform.posicao_mundo
-            criar_fumaca(self.cena, x, y, 0.7 * self.transform.escala_x)
-            self.cena.servicos["gerente"].abates += 1
+        if self.cena is None or "gerente" not in self.cena.servicos:
+            return
+        g = self.cena.servicos["gerente"]
+        if self._contado:
+            g.inimigos_vivos -= 1
+        if g.fim:
+            return
+        x, y = self.transform.posicao_mundo
+        esc = self.transform.escala_x
+        if esc >= 1.3:
+            criar_fumaca(self.cena, x, y, 0.7 * esc)          # os grandes explodem em fumaça
+        faiscas(self.cena, x, y, 6 + int(4 * esc))
+        g.abates += 1
+        r = random.random()
+        if r < CHANCE_POCAO or r > 1 - CHANCE_IMA:
+            from Itens import criar_item
+            criar_item(self.cena, "pocao" if r < CHANCE_POCAO else "ima", x, y)

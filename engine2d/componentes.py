@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
+
 from .objeto import Componente
 from .sprite import Sprite
 
@@ -45,12 +47,15 @@ class SpriteRenderer(Componente):
 
     sprite = None
     _imagem_carregada = None
+    _cor_copiada = None
+    _pose_copiada = None
     _sincronizado = False
 
     def iniciar(self):
         self._sincronizado = False
         self.sprite = None
         self._imagem_carregada = None
+        self._cor_copiada = None
         self._garantir_sprite()
 
     def _garantir_sprite(self):
@@ -79,22 +84,36 @@ class SpriteRenderer(Componente):
             self._garantir_sprite()           # a imagem mudou (Inspector, script ou DSL)
             self._sincronizado = False
         sp = self.sprite
-        if sp is None or (self.estatico and self._sincronizado):
+        if sp is None:
             return
+        go = self.gameobject
+        tf = go.transform
+        if self.estatico:
+            # estático: só copia de novo se o objeto (ou um pai) mudou de lugar (editor, script...)
+            chave = tf.chave_pose()
+            if self._sincronizado and chave == self._pose_copiada:
+                return
+            self._pose_copiada = chave
         self._sincronizado = True
-        x, y, r, sx, sy = self.transform.mundo()
-        t = sp.transformacao
-        t.x, t.y, t.rotacao = x, y, r
-        t.sx = -sx if self.virar_x else sx
-        t.sy = -sy if self.virar_y else sy
-        sp.largura = self.largura or sp.textura.largura
-        sp.altura = self.altura or sp.textura.altura
-        sp.cor = tuple(self.cor) if len(self.cor) == 4 else (*self.cor, 1.0)
-        sp.camada = self.ordem
-        sp.indice_camada = self.motor.indice_camada(self.camada_desenho) if self.motor else 0
-        sp.ordem_hierarquia = getattr(self.gameobject, "indice_hierarquia", 0)
+        if tf.pai is None:                    # caso mais comum: sem pai, a pose local já é a do mundo
+            x, y, r, sx, sy = tf.x, tf.y, tf.rotacao, tf.escala_x, tf.escala_y
+        else:
+            x, y, r, sx, sy = tf.mundo()
+        sp.transformacao.definir(x, y, r, -sx if self.virar_x else sx, -sy if self.virar_y else sy)
+        tex = sp.textura
+        sp.largura = self.largura or tex.largura
+        sp.altura = self.altura or tex.altura
+        cor = self.cor
+        if cor != self._cor_copiada:          # só refaz a tupla quando a cor muda
+            self._cor_copiada = tuple(cor)
+            sp.cor = self._cor_copiada if len(cor) == 4 else (*cor, 1.0)
+        if sp._camada != self.ordem:
+            sp.camada = self.ordem
+        motor = self.motor
+        sp.indice_camada = motor.indice_camada(self.camada_desenho) if motor else 0
+        sp.ordem_hierarquia = getattr(go, "indice_hierarquia", 0)
         sp.iluminado, sp.aditivo = self.receber_luz, self.aditivo
-        sp.visivel = self.visivel and self.habilitado and self.gameobject.ativo_na_hierarquia
+        sp.visivel = self.visivel and self.habilitado and go.ativo_na_hierarquia
 
     def contem_ponto(self, x: float, y: float) -> bool:
         return self.sprite is not None and self.sprite.contem_ponto(x, y)
@@ -345,8 +364,10 @@ class TextoUI(Componente):
 
 
 class EmissorParticulas(Componente):
-    """Solta partículas (fumaça, faíscas, explosões). Cada partícula é um sprite leve, sem GameObject,
-    que anda, encolhe/cresce, muda de cor e some no fim da vida.
+    """Solta partículas (fumaça, faíscas, explosões): cada uma anda, encolhe/cresce, muda de cor e
+    some no fim da vida. As partículas não são objetos: ficam em arrays do numpy (posição,
+    velocidade, idade...) atualizados todos de uma vez, e o emissor inteiro entra na lista de
+    desenho como UM bloco de instâncias (LoteSprites). Por isso dá para ter milhares delas.
 
     ``rajada`` partículas saem de uma vez ao iniciar; ``taxa`` partículas por segundo saem enquanto
     ``emitindo`` for verdadeiro. Com ``destruir_ao_fim`` o objeto some quando a última partícula acaba."""
@@ -386,37 +407,49 @@ class EmissorParticulas(Componente):
     aditivo = False              # brilho: as partículas somam a cor (explosões, fogo)
 
     def iniciar(self):
-        import random
-        self._rnd = random.Random()
-        self._vivas: list[list] = []       # [sprite, vx, vy, idade, vida, giro]
+        from .sprite import LoteSprites
+        self._rng = np.random.default_rng()
         self._acumulado = 0.0
         self._tex = self.motor.texturas.carregar(self.imagem)
+        self._zerar()
+        self._bloco = LoteSprites(self._tex, nome="particulas")
+        self._bloco.dados["gameobject"] = self.gameobject
+        self._bloco.visivel = False
+        self.cena.lista.adicionar(self._bloco)
+        self._ordenar_bloco()
         if self.rajada:
             self.emitir(self.rajada)
 
+    def _zerar(self):
+        self._pos = np.zeros((0, 2))
+        self._vel = np.zeros((0, 2))
+        self._idade = np.zeros(0)
+        self._vida = np.zeros(0)
+        self._rot = np.zeros(0)
+        self._giro = np.zeros(0)
+
     def emitir(self, n: int = 1, x: float | None = None, y: float | None = None) -> None:
         """Solta ``n`` partículas agora (na posição do objeto ou em x, y)."""
-        if not getattr(self, "_iniciado", False) or self.cena is None:
+        if not getattr(self, "_iniciado", False) or self.cena is None or getattr(self, "_bloco", None) is None:
             return
-        from .sprite import Sprite
+        n = min(int(n), self.max_particulas - len(self._idade))
+        if n <= 0:
+            return
         ox, oy = self.transform.posicao_mundo if x is None else (x, y)
-        r = self._rnd
-        for _ in range(int(n)):
-            if len(self._vivas) >= self.max_particulas:
-                break
-            ang = math.radians(self.angulo + r.uniform(-self.espalhamento / 2, self.espalhamento / 2))
-            vel = self.velocidade * (1 + r.uniform(-self.velocidade_variacao, self.velocidade_variacao))
-            vida = max(0.05, self.vida * (1 + r.uniform(-self.vida_variacao, self.vida_variacao)))
-            px = ox + r.uniform(-self.area_largura / 2, self.area_largura / 2)
-            py = oy + r.uniform(-self.area_altura / 2, self.area_altura / 2)
-            sp = Sprite(self._tex, px, py, camada=self.camada, rotacao=r.uniform(0, 360) if self.girar else 0.0,
-                        cor=self.cor_inicial, nome="particula")
-            sp.indice_camada = self.motor.indice_camada(self.camada_desenho)
-            sp.ordem_hierarquia = self.gameobject.indice_hierarquia
-            sp.iluminado, sp.aditivo = self.receber_luz, self.aditivo
-            self.cena.lista.adicionar(sp)
-            giro = self.girar * r.choice((-1, 1))
-            self._vivas.append([sp, vel * math.cos(ang), vel * math.sin(ang), 0.0, vida, giro])
+        u = self._rng.uniform
+        ang = np.radians(self.angulo + u(-self.espalhamento / 2, self.espalhamento / 2, n))
+        vel = self.velocidade * (1 + u(-self.velocidade_variacao, self.velocidade_variacao, n))
+        vida = np.maximum(0.05, self.vida * (1 + u(-self.vida_variacao, self.vida_variacao, n)))
+        px = ox + u(-self.area_largura / 2, self.area_largura / 2, n)
+        py = oy + u(-self.area_altura / 2, self.area_altura / 2, n)
+        rot = u(0, 360, n) if self.girar else np.zeros(n)
+        giro = self.girar * self._rng.choice((-1.0, 1.0), n)
+        self._pos = np.concatenate((self._pos, np.column_stack((px, py))))
+        self._vel = np.concatenate((self._vel, np.column_stack((vel * np.cos(ang), vel * np.sin(ang)))))
+        self._idade = np.concatenate((self._idade, np.zeros(n)))
+        self._vida = np.concatenate((self._vida, vida))
+        self._rot = np.concatenate((self._rot, rot))
+        self._giro = np.concatenate((self._giro, giro))
         self._aplicar(0.0)
 
     def atualizar(self, dt):
@@ -427,49 +460,81 @@ class EmissorParticulas(Componente):
                 self._acumulado -= n
                 self.emitir(n)
         self._aplicar(dt)
-        if self.destruir_ao_fim and not self._vivas and (not self.emitindo or self.taxa <= 0):
+        if self.destruir_ao_fim and not len(self._idade) and (not self.emitindo or self.taxa <= 0):
             self.gameobject.destruir()
 
     def _aplicar(self, dt):
-        ci, cf = _cor4(self.cor_inicial), _cor4(self.cor_final)
-        f_arrasto = max(0.0, 1.0 - self.arrasto * dt)
-        restam = []
-        for p in self._vivas:
-            sp = p[0]
-            p[3] += dt
-            k = p[3] / p[4]
-            if k >= 1.0:
-                self.cena.lista.remover(sp)
-                continue
-            p[2] -= self.gravidade * dt
-            p[1] *= f_arrasto
-            p[2] *= f_arrasto
-            t = sp.transformacao
-            t.x += p[1] * dt
-            t.y += p[2] * dt
-            t.rotacao += p[5] * dt
-            esc = self.tamanho_inicial + (self.tamanho_final - self.tamanho_inicial) * k
-            t.sx = t.sy = esc
-            sp.cor = tuple(a + (b - a) * k for a, b in zip(ci, cf))
-            restam.append(p)
-        self._vivas = restam
+        """Avança todas as partículas de uma vez (operações sobre os arrays inteiros)."""
+        self._idade += dt
+        vivas = self._idade < self._vida
+        if not vivas.all():                     # tira as que acabaram a vida
+            self._pos, self._vel = self._pos[vivas], self._vel[vivas]
+            self._idade, self._vida = self._idade[vivas], self._vida[vivas]
+            self._rot, self._giro = self._rot[vivas], self._giro[vivas]
+        if len(self._idade):
+            f_arrasto = max(0.0, 1.0 - self.arrasto * dt)
+            self._vel[:, 1] -= self.gravidade * dt
+            self._vel *= f_arrasto
+            self._pos += self._vel * dt
+            self._rot += self._giro * dt
+        self._montar_bloco()
+
+    def _montar_bloco(self):
+        """Escreve as instâncias no formato que o renderizador lê (ver LoteSprites)."""
+        bloco = getattr(self, "_bloco", None)
+        if bloco is None:
+            return
+        n = len(self._idade)
+        bloco.visivel = n > 0
+        if not n:
+            bloco.instancias = None
+            return
+        k = (self._idade / self._vida)[:, None]
+        ci, cf = np.array(_cor4(self.cor_inicial)), np.array(_cor4(self.cor_final))
+        esc = self.tamanho_inicial + (self.tamanho_final - self.tamanho_inicial) * k[:, 0]
+        inst = np.empty((n, 16))
+        inst[:, 0:2] = self._pos
+        inst[:, 2] = self._rot
+        inst[:, 3] = esc * self._tex.largura
+        inst[:, 4] = esc * self._tex.altura
+        inst[:, 5:9] = ci + (cf - ci) * k
+        inst[:, 9:13] = (0.0, 0.0, 1.0, 1.0)
+        inst[:, 13] = 1.0 if self.receber_luz else 0.0
+        inst[:, 14] = self._tex.id
+        inst[:, 15] = 1.0 if self.aditivo else 0.0
+        bloco.instancias = inst
+
+    def _ordenar_bloco(self):
+        b = self._bloco
+        b.camada = self.camada
+        b.indice_camada = self.motor.indice_camada(self.camada_desenho) if self.motor else 0
+        b.ordem_hierarquia = getattr(self.gameobject, "indice_hierarquia", 0)
 
     def sincronizar(self):
-        """Objeto ou componente desligado: as partículas somem (em vez de ficarem congeladas na tela)."""
-        if self._vivas and not (self.habilitado and self.gameobject.ativo_na_hierarquia):
-            for p in self._vivas:
-                self.cena.lista.remover(p[0])
-            self._vivas = []
+        """Mantém o bloco na ordem de desenho certa. Objeto ou componente desligado: as partículas
+        somem (em vez de ficarem congeladas na tela)."""
+        if getattr(self, "_bloco", None) is None:
+            return
+        if len(self._idade) and not (self.habilitado and self.gameobject.ativo_na_hierarquia):
+            self._zerar()
+            self._montar_bloco()
+        self._ordenar_bloco()
 
     @property
     def quantidade(self) -> int:
-        return len(getattr(self, "_vivas", []))
+        return len(getattr(self, "_idade", ()))
+
+    @property
+    def posicoes(self) -> np.ndarray:
+        """(N, 2) com a posição de cada partícula viva."""
+        return getattr(self, "_pos", np.zeros((0, 2)))
 
     def ao_destruir(self):
-        if self.cena is not None:
-            for p in getattr(self, "_vivas", []):
-                self.cena.lista.remover(p[0])
-        self._vivas = []
+        bloco = getattr(self, "_bloco", None)
+        if bloco is not None and self.cena is not None:
+            self.cena.lista.remover(bloco)
+        self._bloco = None
+        self._zerar()
 
 
 def _cor4(c):

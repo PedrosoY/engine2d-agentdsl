@@ -1013,6 +1013,9 @@ class EditorApp(HierarquiaMixin, SceneMixin, InspectorMixin, PincelMapaMixin, Pr
         if self.projeto is None:
             self._desenhar_hub(ui)
         else:
+            if self.selecionado is not None and not self.selecionado.destruido:
+                for r in self.selecionado.obter_nos_filhos("SpriteRenderer"):
+                    r._sincronizado = False
             self.cena.sincronizar_render()
             self._desenhar_scene(ui)          # sobreposições da cena (grade, gizmos)
             self._desenhar_hierarquia(ui)

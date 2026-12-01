@@ -10,6 +10,8 @@ from .lista_render import ListaRenderizacao
 from .objeto import REGISTRO_COMPONENTES, Componente, ComponenteAusente, GameObject
 
 _tardio_base = Componente.atualizar_tardio
+_atualizar_base = Componente.atualizar
+_ui_base = Componente.desenhar_ui
 
 
 class Cena:
@@ -124,7 +126,8 @@ class Cena:
             if go.destruido or not go.ativo_na_hierarquia:
                 continue
             for c in list(go.componentes):
-                if c.habilitado and c._iniciado:
+                # componentes que não sobrescrevem atualizar() (SpriteRenderer, Colisor...) são pulados
+                if c.habilitado and c._iniciado and type(c).atualizar is not _atualizar_base:
                     c.atualizar(dt)
         for go in list(self.objetos):
             if go.destruido or not go.ativo_na_hierarquia:
@@ -206,7 +209,7 @@ class Cena:
             if go.destruido or not go.ativo_na_hierarquia:
                 continue
             for c in go.componentes:
-                if c.habilitado and c._iniciado:
+                if c.habilitado and c._iniciado and type(c).desenhar_ui is not _ui_base:
                     c.desenhar_ui(ui)
 
     # --- prefabs e serialização ------------------------------------------------------------

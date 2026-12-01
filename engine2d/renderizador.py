@@ -26,7 +26,8 @@ import numpy as np
 from OpenGL import GL
 
 from . import matematica
-from .shader import (FRAGMENT, FRAGMENT_LUZ, FRAGMENT_SOLIDO, VERTEX_INDIVIDUAL, VERTEX_LOTE, VERTEX_LUZ,
+from .sprite import LoteSprites
+from .shader import (FRAGMENT, FRAGMENT_LOTE, FRAGMENT_LUZ, SLOTS_TEXTURA, FRAGMENT_SOLIDO, VERTEX_INDIVIDUAL, VERTEX_LOTE, VERTEX_LUZ,
                      VERTEX_SOLIDO, Shader)
 
 # Quad unitário centrado na origem: 2 triângulos, (x, y, u, v) por vértice.
@@ -39,7 +40,10 @@ QUAD = np.array([
     -0.5,  0.5, 0.0, 1.0,
 ], dtype=np.float32)
 
-FLOATS_POR_INSTANCIA = 9 + 4 + 4 + 1  # matriz 3x3 + cor + região uv + iluminado
+FLOATS_POR_INSTANCIA = 9 + 4 + 4 + 1 + 1  # matriz 3x3 + cor + região uv + iluminado + slot da textura
+UNIDADE_LUZ = 15   # unidade de textura do mapa de luz (as 0..SLOTS-1 são das imagens do lote)
+# (local do atributo, primeiro float, quantidade) de cada atributo por instância
+ATRIBUTOS_INSTANCIA = ((2, 0, 3), (3, 3, 3), (4, 6, 3), (5, 9, 4), (6, 13, 4), (7, 17, 1), (8, 18, 1))
 
 
 class Estatisticas:
@@ -67,7 +71,7 @@ class Renderizador:
         self.stats = Estatisticas()
 
         self.shader_individual = Shader(VERTEX_INDIVIDUAL, FRAGMENT)
-        self.shader_lote = Shader(VERTEX_LOTE, FRAGMENT)
+        self.shader_lote = Shader(VERTEX_LOTE, FRAGMENT_LOTE)
         self.shader_luz = Shader(VERTEX_LUZ, FRAGMENT_LUZ)
         self.shader_solido = Shader(VERTEX_SOLIDO, FRAGMENT_SOLIDO)
         self._mapa_luz = None        # (fbo, textura, renderbuffer de stencil, largura, altura)
@@ -91,8 +95,7 @@ class Renderizador:
         self._capacidade_instancias = 0
         GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self.vbo_instancias)
         stride = FLOATS_POR_INSTANCIA * 4
-        deslocamentos = [(2, 3, 0), (3, 3, 3), (4, 3, 6), (5, 4, 9), (6, 4, 13), (7, 1, 17)]
-        for local, tamanho, inicio in deslocamentos:
+        for local, inicio, tamanho in ATRIBUTOS_INSTANCIA:
             GL.glEnableVertexAttribArray(local)
             GL.glVertexAttribPointer(local, tamanho, GL.GL_FLOAT, GL.GL_FALSE, stride,
                                      ctypes.c_void_p(inicio * 4))
@@ -143,14 +146,14 @@ class Renderizador:
         sprites = [s for s in lista.ordenados() if s.visivel]
         mundo = [s for s in sprites if not s.espaco_tela]
         tela = [s for s in sprites if s.espaco_tela] + list(extras_tela)
-        if self.culling and mundo:
-            mundo = self._recortar(mundo, camera)
+        if self.culling and mundo and self.modo == "individual":
+            mundo = self._recortar(mundo, camera)   # no modo lote o recorte é feito dentro do _lote
         vp = tuple(int(v) for v in viewport) if viewport is not None else (0, 0, self.largura, self.altura)
         if luzes is not None:
             self._desenhar_mapa_luz(luzes, camera, vp)
             self._luz_ativa = (self._mapa_luz[1], vp)
         GL.glViewport(*vp)
-        self._desenhar_lista(mundo, camera.view_proj())
+        self._desenhar_lista(mundo, camera.view_proj(), camera if self.culling else None)
         self._luz_ativa = None
         if viewport is not None:
             GL.glViewport(0, 0, self.largura, self.altura)
@@ -260,9 +263,9 @@ class Renderizador:
             return
         tex, (x, y, w, h) = ativa
         sh.int("u_com_luz", 1)
-        sh.int("u_luz", 1)
+        sh.int("u_luz", UNIDADE_LUZ)
         GL.glUniform4f(sh._local("u_vp"), x, y, w, h)
-        GL.glActiveTexture(GL.GL_TEXTURE1)
+        GL.glActiveTexture(GL.GL_TEXTURE0 + UNIDADE_LUZ)
         GL.glBindTexture(GL.GL_TEXTURE_2D, tex)
         GL.glActiveTexture(GL.GL_TEXTURE0)
 
@@ -285,18 +288,19 @@ class Renderizador:
         if camera.rotacao % 360:
             hw = hh = math.hypot(hw, hh)
         visivel = (np.abs(x - camera.x) <= hw + r) & (np.abs(y - camera.y) <= hh + r)
+        visivel |= np.fromiter((isinstance(s, LoteSprites) for s in sprites), np.bool_, n)  # lotes: sempre
         self.stats.descartados = int(n - visivel.sum())
         if visivel.all():
             return sprites
         return [s for s, v in zip(sprites, visivel) if v]
 
-    def _desenhar_lista(self, sprites, view_proj) -> None:
+    def _desenhar_lista(self, sprites, view_proj, camera=None) -> None:
         if not sprites:
             return
         if self.modo == "individual":
             self._individual(sprites, view_proj)
         else:
-            self._lote(sprites, view_proj)
+            self._lote(sprites, view_proj, camera)
 
     # --- modo individual: uma draw call por sprite -------------------------
     def _individual(self, sprites, view_proj) -> None:
@@ -310,7 +314,7 @@ class Renderizador:
         GL.glBindVertexArray(self.vao_individual)
         textura_atual = None
         aditivo = False
-        for s in sprites:
+        for s in _expandir(sprites):
             if s.textura is not textura_atual:
                 GL.glBindTexture(GL.GL_TEXTURE_2D, s.textura.id)
                 textura_atual = s.textura
@@ -330,31 +334,58 @@ class Renderizador:
         self.stats.ms_envio += (time.perf_counter() - t0) * 1000
 
     # --- modo lote: instancing agrupando texturas consecutivas -------------
-    def _lote(self, sprites, view_proj) -> None:
+    def _lote(self, sprites, view_proj, camera=None) -> None:
         t0 = time.perf_counter()
-        n = len(sprites)
-        # Coleta dos atributos (struct-of-arrays) e cálculo vetorizado de M·Tamanho.
-        tr = [s.transformacao for s in sprites]
-        tx = np.fromiter((t.x for t in tr), np.float32, n)
-        ty = np.fromiter((t.y for t in tr), np.float32, n)
-        rot = np.fromiter((t.rotacao for t in tr), np.float32, n)
-        sx = np.fromiter((t.sx * s.largura for t, s in zip(tr, sprites)), np.float32, n)
-        sy = np.fromiter((t.sy * s.altura for t, s in zip(tr, sprites)), np.float32, n)
-        m = matematica.modelo_vetorizado(tx, ty, rot, sx, sy)
+        # UMA passada em Python lê tudo o que a GPU precisa de cada sprite; o resto é numpy.
+        # colunas: 0 x, 1 y, 2 rotação, 3 largura·sx, 4 altura·sy, 5-8 cor, 9-12 região uv,
+        #          13 iluminado, 14 id da textura, 15 aditivo
+        a = _extrair(sprites)
+        if a is None:
+            return
+        if camera is not None:
+            # Recorte (culling) vetorizado: círculo envolvente de cada sprite contra o retângulo visível.
+            r = 0.5 * np.hypot(a[:, 3], a[:, 4])
+            hw = camera.largura / (2 * camera.zoom)
+            hh = camera.altura / (2 * camera.zoom)
+            if camera.rotacao % 360:
+                hw = hh = math.hypot(hw, hh)
+            visivel = (np.abs(a[:, 0] - camera.x) <= hw + r) & (np.abs(a[:, 1] - camera.y) <= hh + r)
+            self.stats.descartados = int(len(a) - visivel.sum())
+            if self.stats.descartados:
+                a = a[visivel]
+                sprites = None            # daqui para frente só os arrays importam
+            if not len(a):
+                return
+        n = len(a)
+        m = matematica.modelo_vetorizado(a[:, 0], a[:, 1], a[:, 2], a[:, 3], a[:, 4])
 
         dados = np.empty((n, FLOATS_POR_INSTANCIA), dtype=np.float32)
         # GLSL mat3(col0, col1, col2): enviamos as colunas => transposta da linha-maior.
         dados[:, 0:9] = m.transpose(0, 2, 1).reshape(n, 9)
-        dados[:, 9:13] = np.array([s.cor for s in sprites], dtype=np.float32)
-        dados[:, 13:17] = np.array([s.regiao_uv for s in sprites], dtype=np.float32)
-        dados[:, 17] = np.fromiter((1.0 if s.iluminado else 0.0 for s in sprites), np.float32, n)
+        dados[:, 9:18] = a[:, 5:14]              # cor, região uv e iluminado
 
-        # Grupos de sprites vizinhos com a mesma textura e o mesmo modo de mistura
-        # (preserva a ordem das camadas).
-        ids = np.fromiter((s.textura.id * 2 + (1 if s.aditivo else 0) for s in sprites), np.int64, n)
-        quebras = np.flatnonzero(ids[1:] != ids[:-1]) + 1
-        inicios = np.concatenate(([0], quebras))
-        fins = np.concatenate((quebras, [n]))
+        # Lotes: sprites VIZINHOS na ordem de desenho, com até SLOTS_TEXTURA texturas diferentes e o
+        # mesmo modo de mistura. A ordem das camadas fica intacta (só junta vizinhos); um lote novo
+        # começa quando chega uma textura que não cabe mais nos slots ou quando muda o aditivo.
+        ids = a[:, 14].astype(np.int64)
+        adit = a[:, 15] > 0.5
+        chave = ids * 2 + adit
+        inicios = np.concatenate(([0], np.flatnonzero(chave[1:] != chave[:-1]) + 1))
+        slot_seq = np.empty(len(inicios), np.float32)
+        lotes = []                       # (início, fim, [id da textura de cada slot], aditivo)
+        slots: dict[int, int] = {}
+        ini_lote, adit_lote = 0, bool(adit[0])
+        for k, i in enumerate(inicios.tolist()):
+            tid, a = int(ids[i]), bool(adit[i])
+            sl = slots.get(tid)
+            if a != adit_lote or (sl is None and len(slots) == SLOTS_TEXTURA):
+                lotes.append((ini_lote, i, list(slots), adit_lote))
+                slots, ini_lote, adit_lote, sl = {}, i, a, None
+            if sl is None:
+                sl = slots[tid] = len(slots)
+            slot_seq[k] = sl
+        lotes.append((ini_lote, n, list(slots), adit_lote))
+        dados[:, 18] = np.repeat(slot_seq, np.diff(np.append(inicios, n)))
         t1 = time.perf_counter()
 
         GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self.vbo_instancias)
@@ -367,24 +398,35 @@ class Renderizador:
         sh = self.shader_lote
         sh.usar()
         sh.mat3("u_viewproj", view_proj)
-        sh.int("u_textura", 0)
+        if not getattr(self, "_slots_configurados", False):
+            GL.glUniform1iv(sh._local("u_texturas"), SLOTS_TEXTURA, np.arange(SLOTS_TEXTURA, dtype=np.int32))
+            self._slots_configurados = True
         self._uniformes_luz(sh)
-        GL.glActiveTexture(GL.GL_TEXTURE0)
         GL.glBindVertexArray(self.vao_lote)
         stride = FLOATS_POR_INSTANCIA * 4
         aditivo = False
-        for ini, fim in zip(inicios, fins):
-            GL.glBindTexture(GL.GL_TEXTURE_2D, sprites[ini].textura.id)
-            if sprites[ini].aditivo != aditivo:          # brilho: soma a cor em vez de cobrir
-                aditivo = sprites[ini].aditivo
+        ligadas = [None] * SLOTS_TEXTURA     # textura que já está em cada unidade (evita religar)
+        for ini, fim, texs, adit_lote in lotes:
+            for unidade, tid in enumerate(texs):
+                if ligadas[unidade] != tid:
+                    GL.glActiveTexture(GL.GL_TEXTURE0 + unidade)
+                    GL.glBindTexture(GL.GL_TEXTURE_2D, tid)
+                    ligadas[unidade] = tid
+            if adit_lote != aditivo:          # brilho: soma a cor em vez de cobrir
+                aditivo = adit_lote
                 GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE if aditivo else GL.GL_ONE_MINUS_SRC_ALPHA)
-            # Reaponta os atributos de instância para o início do grupo.
-            base = int(ini) * stride
-            for local, inicio, tamanho in ((2, 0, 3), (3, 3, 3), (4, 6, 3), (5, 9, 4), (6, 13, 4), (7, 17, 1)):
-                GL.glVertexAttribPointer(local, tamanho, GL.GL_FLOAT, GL.GL_FALSE, stride,
-                                         ctypes.c_void_p(base + inicio * 4))
-            GL.glDrawArraysInstanced(GL.GL_TRIANGLES, 0, 6, int(fim - ini))
+            if ini:                           # reaponta os atributos de instância para o início do lote
+                base = ini * stride
+                for local, inicio, tamanho in ATRIBUTOS_INSTANCIA:
+                    GL.glVertexAttribPointer(local, tamanho, GL.GL_FLOAT, GL.GL_FALSE, stride,
+                                             ctypes.c_void_p(base + inicio * 4))
+            GL.glDrawArraysInstanced(GL.GL_TRIANGLES, 0, 6, fim - ini)
             self.stats.chamadas_desenho += 1
+        if lotes[-1][0]:                      # deixa o VAO apontando para o começo de novo
+            for local, inicio, tamanho in ATRIBUTOS_INSTANCIA:
+                GL.glVertexAttribPointer(local, tamanho, GL.GL_FLOAT, GL.GL_FALSE, stride,
+                                         ctypes.c_void_p(inicio * 4))
+        GL.glActiveTexture(GL.GL_TEXTURE0)
         if aditivo:
             GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
         GL.glBindVertexArray(0)
@@ -392,6 +434,59 @@ class Renderizador:
         t2 = time.perf_counter()
         self.stats.ms_preparo += (t1 - t0) * 1000
         self.stats.ms_envio += (t2 - t1) * 1000
+
+
+class _Instancia:
+    """Uma linha de um LoteSprites vista como sprite (só para o modo individual, de comparação)."""
+    __slots__ = ("textura", "aditivo", "cor", "regiao_uv", "iluminado", "_m")
+
+    def __init__(self, textura, linha):
+        self.textura = textura
+        self.aditivo = linha[15] > 0.5
+        self.cor = tuple(linha[5:9])
+        self.regiao_uv = tuple(linha[9:13])
+        self.iluminado = linha[13] > 0.5
+        self._m = matematica.modelo(*linha[0:5])
+
+    def matriz_final(self):
+        return self._m
+
+
+def _expandir(sprites):
+    for s in sprites:
+        inst = getattr(s, "instancias", False)
+        if inst is False:
+            yield s
+        elif inst is not None:
+            for linha in inst:
+                yield _Instancia(s.textura, linha)
+
+
+def _linhas(sprites) -> np.ndarray:
+    return np.array([(t._x, t._y, t._rotacao, t._sx * s.largura, t._sy * s.altura, *s.cor, *s.regiao_uv,
+                      s.iluminado, s.textura.id, s.aditivo)
+                     for s in sprites for t in (s.transformacao,)], dtype=np.float64).reshape(-1, 16)
+
+
+def _extrair(sprites) -> np.ndarray | None:
+    """Uma linha por instância, na ordem de desenho. Sprites comuns são lidos numa passada só; um
+    LoteSprites (partículas...) entra com o array dele inteiro, no lugar dele na ordem."""
+    blocos, comuns = [], []
+    for s in sprites:
+        inst = getattr(s, "instancias", False)
+        if inst is False:
+            comuns.append(s)
+            continue
+        if comuns:
+            blocos.append(_linhas(comuns))
+            comuns = []
+        if inst is not None and len(inst):
+            blocos.append(inst)
+    if comuns:
+        blocos.append(_linhas(comuns))
+    if not blocos:
+        return None
+    return blocos[0] if len(blocos) == 1 else np.concatenate(blocos)
 
 
 def _volumes_de_sombra(luz, sombras) -> np.ndarray | None:

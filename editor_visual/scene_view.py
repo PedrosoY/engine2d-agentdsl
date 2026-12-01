@@ -130,11 +130,19 @@ class SceneMixin:
                     self.revelar(go)
                     alca = "livre"
                     mapa = go.obter("MapaTiles")
-                    if mapa is not None:              # clicou num bloco do mapa: já escolhe esse bloco
-                        letra = mapa.letra_na_celula(*mapa.celula_em(*self.tela_para_mundo(mx, my)))
-                        if letra != mapa.VAZIO:
-                            self.escolher_pincel(letra)
-                            return
+                    if mapa is not None:
+                        # mapa de tiles (chão): um clique só seleciona (e não arrasta o mapa sem querer);
+                        # DUPLO clique num bloco põe esse bloco no pincel para editar
+                        import time
+                        alca = None
+                        agora, anterior = time.time(), getattr(self, "_clique_mapa", None)
+                        self._clique_mapa = (agora, mx, my)
+                        if anterior and agora - anterior[0] < 0.4 and abs(mx - anterior[1]) + abs(my - anterior[2]) < 6:
+                            letra = mapa.letra_na_celula(*mapa.celula_em(*self.tela_para_mundo(mx, my)))
+                            if letra != mapa.VAZIO:
+                                self.escolher_pincel(letra)
+                                self._clique_mapa = None
+                                return
             if alca is not None and self.selecionado is not None:
                 t = self.selecionado.transform
                 self._gizmo = {"alca": alca, "mouse": (mx, my), "mundo": t.mundo(), "local": (t.x, t.y),
