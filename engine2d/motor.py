@@ -148,7 +148,9 @@ class Motor:
         w, h = int(self.largura * esc), int(self.altura * esc)
         self._area_tela = ((jw - w) // 2, (jh - h) // 2, w, h)     # faixas pretas se a proporção não bater
         x0, y0, w, h = self._area_tela
-        self.entrada.converter_mouse = lambda p: ((p[0] - x0) / esc, (p[1] - y0) / esc)
+        # o mouse continua em pixels INTEIROS da tela do jogo (como numa janela normal): a interface usa
+        # a posição para achar linha/coluna, retângulos do pygame, índices de listas...
+        self.entrada.converter_mouse = lambda p: (int((p[0] - x0) / esc), int((p[1] - y0) / esc))
 
     def _comecar_desenho(self) -> None:
         if self._fbo is not None:

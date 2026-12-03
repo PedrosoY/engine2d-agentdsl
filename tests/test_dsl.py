@@ -392,8 +392,8 @@ def test_objetivos_estilo_agentspeak():
     assert not erros and [t.tipo for t in toks].count("EXCLAMACAO") == 3
 
 
-@pytest.mark.parametrize("arquivo", ["1_tutorial", "2_pedidos", "3_atendente_robo1", "3_sorveteiro_robo2",
-                                     "4_linha_robo1", "4_linha_robo2", "5_gerente"])
+@pytest.mark.parametrize("arquivo", sorted(p.stem for p in (Path(__file__).resolve().parent.parent
+                                                            / "ProjetoSorveteria" / "Solucoes").glob("*.agt")))
 def test_solucoes_da_sorveteria_compilam(arquivo):
     """As soluções são o conteúdo de UMA janela do jogo: o jogo embrulha em modelo/agente."""
     from agentdsl.semantica import ACOES_ENGINE
@@ -404,10 +404,11 @@ def test_solucoes_da_sorveteria_compilam(arquivo):
     proj.carregar_scripts()
     try:
         texto = (raiz / "Solucoes" / f"{arquivo}.agt").read_text(encoding="utf-8")
-        cab = "agente gerente {" if arquivo == "5_gerente" else "modelo todos {"
+        alvo = arquivo.split("_", 1)[1]
+        cab = "agente gerente {" if alvo == "gerente" else f"modelo {alvo} {{"
         acoes = {**ACOES_ENGINE, **{n: a for n, (a, _) in ACOES_DSL.items()}}
         sis = SistemaAgentes(cab + "\n" + texto + "\n}", acoes=acoes, percepcoes=dict(PERCEPCOES_DSL),
-                             alvos=tuple(ALVOS_DSL))
+                             alvos=tuple(ALVOS_DSL), intencoes=True)
         assert not sis.avisos, sis.formatar_avisos()
     finally:
         proj.descarregar()

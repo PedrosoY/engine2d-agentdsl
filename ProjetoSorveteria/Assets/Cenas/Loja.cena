@@ -1,0 +1,451 @@
+{
+  "nome": "Loja",
+  "objetos": [
+    {
+      "nome": "Câmera",
+      "tag": "",
+      "ativo": true,
+      "transform": {
+        "x": 640.0,
+        "y": 360.0,
+        "rotacao": 0.0,
+        "escala_x": 1.0,
+        "escala_y": 1.0
+      },
+      "componentes": [
+        {
+          "tipo": "CameraPrincipal",
+          "campos": {
+            "zoom": 1.0,
+            "cor_fundo": [
+              0.09,
+              0.1,
+              0.13,
+              1.0
+            ]
+          }
+        }
+      ],
+      "filhos": []
+    },
+    {
+      "nome": "Chão",
+      "tag": "",
+      "ativo": true,
+      "transform": {
+        "x": 385.0,
+        "y": 360.0,
+        "rotacao": 0.0,
+        "escala_x": 1.0,
+        "escala_y": 1.0
+      },
+      "componentes": [
+        {
+          "tipo": "SpriteRenderer",
+          "campos": {
+            "imagem": "Assets/Sprites/Mapa/fabrica.png",
+            "ordem": 0,
+            "estatico": true
+          }
+        }
+      ],
+      "filhos": []
+    },
+    {
+      "nome": "Decoração",
+      "tag": "",
+      "ativo": true,
+      "transform": {
+        "x": 0.0,
+        "y": 0.0,
+        "rotacao": 0.0,
+        "escala_x": 1.0,
+        "escala_y": 1.0
+      },
+      "componentes": [],
+      "filhos": [
+        {
+          "nome": "caixa A",
+          "tag": "",
+          "ativo": true,
+          "transform": {
+            "x": 640.0,
+            "y": 100.0,
+            "rotacao": 0.0,
+            "escala_x": 4.0,
+            "escala_y": 4.0
+          },
+          "componentes": [
+            {
+              "tipo": "SpriteRenderer",
+              "campos": {
+                "imagem": "Assets/Sprites/Decoracao/caixa.png",
+                "ordem": 1,
+                "estatico": true
+              }
+            }
+          ],
+          "filhos": []
+        },
+        {
+          "nome": "caixa B",
+          "tag": "",
+          "ativo": true,
+          "transform": {
+            "x": 700.0,
+            "y": 100.0,
+            "rotacao": 0.0,
+            "escala_x": 4.0,
+            "escala_y": 4.0
+          },
+          "componentes": [
+            {
+              "tipo": "SpriteRenderer",
+              "campos": {
+                "imagem": "Assets/Sprites/Decoracao/caixa2.png",
+                "ordem": 1,
+                "estatico": true
+              }
+            }
+          ],
+          "filhos": []
+        },
+        {
+          "nome": "caixa C",
+          "tag": "",
+          "ativo": true,
+          "transform": {
+            "x": 670.0,
+            "y": 160.0,
+            "rotacao": 0.0,
+            "escala_x": 4.0,
+            "escala_y": 4.0
+          },
+          "componentes": [
+            {
+              "tipo": "SpriteRenderer",
+              "campos": {
+                "imagem": "Assets/Sprites/Decoracao/caixa.png",
+                "ordem": 1,
+                "estatico": true
+              }
+            }
+          ],
+          "filhos": []
+        },
+        {
+          "nome": "barril",
+          "tag": "",
+          "ativo": true,
+          "transform": {
+            "x": 735.0,
+            "y": 165.0,
+            "rotacao": 0.0,
+            "escala_x": 4.0,
+            "escala_y": 4.0
+          },
+          "componentes": [
+            {
+              "tipo": "SpriteRenderer",
+              "campos": {
+                "imagem": "Assets/Sprites/Decoracao/barril.png",
+                "ordem": 1,
+                "estatico": true
+              }
+            }
+          ],
+          "filhos": []
+        },
+        {
+          "nome": "engrenagem",
+          "tag": "",
+          "ativo": true,
+          "transform": {
+            "x": 735.0,
+            "y": 420.0,
+            "rotacao": 0.0,
+            "escala_x": 3.0,
+            "escala_y": 3.0
+          },
+          "componentes": [
+            {
+              "tipo": "SpriteRenderer",
+              "campos": {
+                "imagem": "Assets/Sprites/Decoracao/engrenagem.png",
+                "ordem": 1,
+                "estatico": true
+              }
+            }
+          ],
+          "filhos": []
+        },
+        {
+          "nome": "ferramentas",
+          "tag": "",
+          "ativo": true,
+          "transform": {
+            "x": 30.0,
+            "y": 420.0,
+            "rotacao": 0.0,
+            "escala_x": 3.0,
+            "escala_y": 3.0
+          },
+          "componentes": [
+            {
+              "tipo": "SpriteRenderer",
+              "campos": {
+                "imagem": "Assets/Sprites/Decoracao/ferramentas.png",
+                "ordem": 1,
+                "estatico": true
+              }
+            }
+          ],
+          "filhos": []
+        },
+        {
+          "nome": "placa da porta",
+          "tag": "",
+          "ativo": true,
+          "transform": {
+            "x": 22.0,
+            "y": 650.0,
+            "rotacao": 0.0,
+            "escala_x": 3.0,
+            "escala_y": 3.0
+          },
+          "componentes": [
+            {
+              "tipo": "SpriteRenderer",
+              "campos": {
+                "imagem": "Assets/Sprites/Decoracao/placa.png",
+                "ordem": 1,
+                "estatico": true
+              }
+            }
+          ],
+          "filhos": []
+        }
+      ]
+    },
+    {
+      "nome": "Estações",
+      "tag": "",
+      "ativo": true,
+      "transform": {
+        "x": 0.0,
+        "y": 0.0,
+        "rotacao": 0.0,
+        "escala_x": 1.0,
+        "escala_y": 1.0
+      },
+      "componentes": [],
+      "filhos": [
+        {
+          "nome": "balcao",
+          "tag": "",
+          "ativo": true,
+          "transform": {
+            "x": 385.0,
+            "y": 505.0,
+            "rotacao": 0.0,
+            "escala_x": 5.0,
+            "escala_y": 5.0
+          },
+          "componentes": [
+            {
+              "tipo": "SpriteRenderer",
+              "campos": {
+                "imagem": "Assets/Sprites/Estacoes/balcao.png",
+                "ordem": 2
+              }
+            },
+            {
+              "tipo": "Estacao",
+              "campos": {
+                "nome_dsl": "balcao",
+                "lado": -1.0
+              }
+            }
+          ],
+          "filhos": []
+        },
+        {
+          "nome": "armazem",
+          "tag": "",
+          "ativo": true,
+          "transform": {
+            "x": 90.0,
+            "y": 110.0,
+            "rotacao": 0.0,
+            "escala_x": 5.0,
+            "escala_y": 5.0
+          },
+          "componentes": [
+            {
+              "tipo": "SpriteRenderer",
+              "campos": {
+                "imagem": "Assets/Sprites/Estacoes/armazem.png",
+                "ordem": 2
+              }
+            },
+            {
+              "tipo": "Estacao",
+              "campos": {
+                "nome_dsl": "armazem",
+                "lado": 1.0
+              }
+            }
+          ],
+          "filhos": []
+        },
+        {
+          "nome": "maquina",
+          "tag": "",
+          "ativo": true,
+          "transform": {
+            "x": 215.0,
+            "y": 110.0,
+            "rotacao": 0.0,
+            "escala_x": 5.0,
+            "escala_y": 5.0
+          },
+          "componentes": [
+            {
+              "tipo": "SpriteRenderer",
+              "campos": {
+                "imagem": "Assets/Sprites/Estacoes/maquina.png",
+                "ordem": 2
+              }
+            },
+            {
+              "tipo": "Estacao",
+              "campos": {
+                "nome_dsl": "maquina",
+                "lado": 1.0
+              }
+            }
+          ],
+          "filhos": []
+        },
+        {
+          "nome": "bancada",
+          "tag": "",
+          "ativo": false,
+          "transform": {
+            "x": 345.0,
+            "y": 110.0,
+            "rotacao": 0.0,
+            "escala_x": 5.0,
+            "escala_y": 5.0
+          },
+          "componentes": [
+            {
+              "tipo": "SpriteRenderer",
+              "campos": {
+                "imagem": "Assets/Sprites/Estacoes/bancada.png",
+                "ordem": 2
+              }
+            },
+            {
+              "tipo": "Estacao",
+              "campos": {
+                "nome_dsl": "bancada",
+                "lado": 1.0
+              }
+            }
+          ],
+          "filhos": []
+        },
+        {
+          "nome": "coberturas",
+          "tag": "",
+          "ativo": false,
+          "transform": {
+            "x": 480.0,
+            "y": 110.0,
+            "rotacao": 0.0,
+            "escala_x": 5.0,
+            "escala_y": 5.0
+          },
+          "componentes": [
+            {
+              "tipo": "SpriteRenderer",
+              "campos": {
+                "imagem": "Assets/Sprites/Estacoes/coberturas.png",
+                "ordem": 2
+              }
+            },
+            {
+              "tipo": "Estacao",
+              "campos": {
+                "nome_dsl": "coberturas",
+                "lado": 1.0
+              }
+            }
+          ],
+          "filhos": []
+        }
+      ]
+    },
+    {
+      "nome": "Agentes",
+      "tag": "",
+      "ativo": true,
+      "transform": {
+        "x": 0.0,
+        "y": 0.0,
+        "rotacao": 0.0,
+        "escala_x": 1.0,
+        "escala_y": 1.0
+      },
+      "componentes": [
+        {
+          "tipo": "ServicoAgentes",
+          "campos": {
+            "arquivo": "Assets/Agentes/fabrica.agt",
+            "intencoes": true
+          }
+        }
+      ],
+      "filhos": []
+    },
+    {
+      "nome": "Loja",
+      "tag": "",
+      "ativo": true,
+      "transform": {
+        "x": 0.0,
+        "y": 0.0,
+        "rotacao": 0.0,
+        "escala_x": 1.0,
+        "escala_y": 1.0
+      },
+      "componentes": [
+        {
+          "tipo": "Loja",
+          "campos": {}
+        }
+      ],
+      "filhos": []
+    },
+    {
+      "nome": "Interface",
+      "tag": "",
+      "ativo": true,
+      "transform": {
+        "x": 0.0,
+        "y": 0.0,
+        "rotacao": 0.0,
+        "escala_x": 1.0,
+        "escala_y": 1.0
+      },
+      "componentes": [
+        {
+          "tipo": "Interface",
+          "campos": {}
+        }
+      ],
+      "filhos": []
+    }
+  ]
+}

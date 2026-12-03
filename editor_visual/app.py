@@ -181,6 +181,43 @@ class EditorApp(HierarquiaMixin, SceneMixin, InspectorMixin, PincelMapaMixin, Pr
             self.nova_cena()
         self._lembrar_recente(raiz)
 
+    def voltar_hub(self):
+        """Fecha o projeto (pergunta antes se a cena tem alterações) e mostra a tela inicial."""
+        if self.projeto is None:
+            return
+        if not self._pode_descartar(self.voltar_hub):
+            return
+        if self.processo is not None:
+            self.parar()
+        self.projeto.descarregar()
+        self.projeto = None
+        self.cena = None
+        self.caminho_cena = None
+        self.modificado = False
+        self.selecionado = None
+        self.asset_selecionado = None
+        self.popup = None
+        self.campo = None
+        self.arrasto = None
+        self.pincel = None
+        self.desfazer_pilha.clear()
+        self.refazer_pilha.clear()
+        self.rolagem_hub = 0
+        os.chdir(RAIZ_ENGINE)
+        pygame.display.set_caption("Engine2D Editor")
+
+    def jogar_projeto(self, raiz):
+        """Roda o jogo (sem o editor) numa janela à parte."""
+        env = dict(os.environ, PYGAME_HIDE_SUPPORT_PROMPT="1")
+        subprocess.Popen([sys.executable, str(RAIZ_ENGINE / "rodar.py"), str(raiz)], cwd=str(raiz), env=env)
+
+    def esquecer_recente(self, raiz):
+        try:
+            lista = json.loads(RECENTES.read_text(encoding="utf-8")) if RECENTES.exists() else []
+            RECENTES.write_text(json.dumps([x for x in lista if x != str(raiz)], indent=1), encoding="utf-8")
+        except (OSError, ValueError):
+            pass
+
     def _lembrar_recente(self, raiz):
         if os.environ.get("ENGINE2D_SEM_RECENTES") == "1":   # testes não poluem a lista
             return
@@ -631,7 +668,8 @@ class EditorApp(HierarquiaMixin, SceneMixin, InspectorMixin, PincelMapaMixin, Pr
     # =========================================================================
     def _menus(self):
         return {
-            "Arquivo": [("Novo projeto...", self.menu_novo_projeto, ""), ("Abrir projeto...", self.menu_abrir_projeto, ""),
+            "Arquivo": [("Voltar para a tela inicial", self.voltar_hub, "Ctrl+Shift+H"), None,
+                        ("Novo projeto...", self.menu_novo_projeto, ""), ("Abrir projeto...", self.menu_abrir_projeto, ""),
                         None, ("Nova cena", self.nova_cena, ""), ("Salvar cena", self.salvar_cena, "Ctrl+S"),
                         ("Salvar cena como...", lambda: self.salvar_cena(como=True), ""),
                         ("Definir como cena inicial", self.definir_cena_inicial, ""),
@@ -875,6 +913,11 @@ class EditorApp(HierarquiaMixin, SceneMixin, InspectorMixin, PincelMapaMixin, Pr
     # =========================================================================
     def _atalhos(self):
         ent = self.motor.entrada
+        ctrl_ = ent.tecla("left ctrl") or ent.tecla("right ctrl")
+        shift_ = ent.tecla("left shift") or ent.tecla("right shift")
+        if self.projeto is not None and ctrl_ and shift_ and ent.tecla_baixou("h"):
+            self.voltar_hub()
+            return
         ctrl = ent.tecla("left ctrl") or ent.tecla("right ctrl")
         if ctrl and ent.tecla_baixou("s"):
             self.salvar_cena()
@@ -1105,51 +1148,124 @@ class EditorApp(HierarquiaMixin, SceneMixin, InspectorMixin, PincelMapaMixin, Pr
     # =========================================================================
     # Tela inicial (sem projeto aberto)
     # =========================================================================
+    PRONTOS = [("ProjetoExemplo", "Coletor de Moedas", "O exemplo mais simples: scripts comentados + DSL"),
+               ("ProjetoArena", "Arena dos Sobreviventes", "Sobreviva a hordas com centenas de monstros"),
+               ("ProjetoTorres", "Defesa da Base", "Torres, ondas e inimigos que se dividem"),
+               ("ProjetoSorveteria", "Fábrica de Sorvete v2", "9 fases que ensinam a AgentDSL (tem demo)"),
+               ("ProjetoSorveteriaV1", "Fábrica de Sorvete v1", "Versão original: tutorial, árvore e missões"),
+               ("ProjetoNavinha", "Navinha", "Nave, chefes, luzes e sombras 2D"),
+               ("ProjetoPlataforma", "Pulo Verde", "Plataforma com física e fase em tiles"),
+               ("ProjetoRPG", "Cristais de Aurel", "RPG em 3D: exploração e batalhas por turnos")]
+
+    def _miniatura(self, caminho, w, h):
+        """Miniatura do jogo (miniatura.png na pasta do projeto), já no tamanho do cartão."""
+        cache = self.__dict__.setdefault("_cache_miniaturas", {})
+        k = (str(caminho), w, h)
+        if k not in cache:
+            try:
+                img = pygame.image.load(str(caminho)).convert()
+                cache[k] = pygame.transform.smoothscale(img, (w, h))
+            except (pygame.error, FileNotFoundError):
+                cache[k] = None
+        return cache[k]
+
     def _desenhar_hub(self, ui):
-        ui.retangulo((0, 0, self.W, self.H), COR["fundo2"], raio=0)
-        ui.texto(60, 50, "Engine2D — Projetos", 30, negrito=True, sombra=False)
-        ui.texto(60, 92, "Abra um projeto ou crie um novo.", 15, sombra=False, cor=COR["texto2"])
-        if botao(ui, (60, 130, 170, 34), "Novo projeto...", destacado=True):
-            self.menu_novo_projeto()
-        if botao(ui, (240, 130, 170, 34), "Abrir projeto..."):
-            self.menu_abrir_projeto()
-        ui.texto(60, 186, "Projetos prontos para abrir", 16, negrito=True, sombra=False)
-        prontos = [("ProjetoExemplo", "Coletor de Moedas", "exemplo simples: scripts comentados + DSL"),
-                   ("ProjetoArena", "Arena dos Sobreviventes", "estilo Vampire Survivors"),
-                   ("ProjetoTorres", "Defesa da Base", "tower defense estilo Bloons"),
-                   ("ProjetoSorveteria", "Fábrica de Sorvete", "jogo de programação com a DSL"),
-                   ("ProjetoNavinha", "Navinha", "shoot 'em up montado no editor"),
-                   ("ProjetoPlataforma", "Pulo Verde", "plataforma estilo Mario, física + DSL")]
-        prontos = [p for p in prontos if (RAIZ_ENGINE / p[0]).exists()]
-        colunas = max(1, (self.W - 80) // 250)
-        for i, (pasta, titulo, sub) in enumerate(prontos):
-            r = pygame.Rect(60 + (i % colunas) * 250, 214 + (i // colunas) * 74, 240, 64)
-            hover = r.collidepoint(self.motor.entrada.mouse_tela)
-            pygame.draw.rect(ui.surface, COR["selecao"] if hover else COR["fundo"], r, border_radius=4)
-            ui.texto(r.x + 12, r.y + 12, titulo, 15, negrito=True, sombra=False)
-            ui.texto(r.x + 12, r.y + 36, sub, 12, sombra=False, cor=COR["texto2"])
-            if hover and self.motor.entrada.clicou(1):
-                self.abrir_projeto(RAIZ_ENGINE / pasta)
+        ent = self.motor.entrada
+        W, H = self.W, self.H
+        sup = ui.surface
+        ui.retangulo((0, 0, W, H), (36, 38, 44), raio=0)
+        # ---------------- barra lateral ----------------
+        lat = pygame.Rect(0, 0, 270, H)
+        pygame.draw.rect(sup, (27, 29, 34), lat)
+        pygame.draw.line(sup, (20, 21, 25), (lat.right, 0), (lat.right, H))
+        ui.texto(28, 34, "Engine2D", 32, negrito=True, sombra=False, cor=(235, 238, 245))
+        ui.texto(30, 76, "+ AgentDSL", 16, negrito=True, sombra=False, cor=COR["play"])
+        ui.texto(30, 100, "", 12, sombra=False, cor=COR["texto2"])
+        y = 140
+        acoes = [("Novo projeto", self.menu_novo_projeto, True),
+                 ("Abrir projeto...", self.menu_abrir_projeto, False)]
+        for rotulo, acao, destaque in acoes:
+            if botao(ui, (24, y, lat.w - 48, 36), rotulo, self.dialogo is None, destacado=destaque, tamanho=14):
+                acao()
                 return
-        y = 214 + ((len(prontos) + colunas - 1) // colunas) * 74 + 12
-        ui.texto(60, y, "Projetos recentes", 16, negrito=True, sombra=False)
+            y += 44
+        # ---------------- área principal (rola com a roda do mouse) ----------------
+        x0 = lat.right + 40
+        largura = W - x0 - 40
+        area = pygame.Rect(lat.right + 1, 0, W - lat.right - 1, H)
+        if ent.roda and area.collidepoint(ent.mouse_tela) and self.dialogo is None:
+            self.rolagem_hub = max(0, getattr(self, "rolagem_hub", 0) - ent.roda * 60)
+        rol = getattr(self, "rolagem_hub", 0)
+        y = 34 - rol
+        ui.texto(x0, y, "Bem-vindo!", 28, negrito=True, sombra=False, cor=(235, 238, 245))
+        ui.texto(x0, y + 40, "Abra um jogo de exemplo para ver como ele foi feito, ou comece um projeto novo.", 14,
+                 sombra=False, cor=COR["texto2"])
+        y += 82
+        ui.texto(x0, y, "Jogos de exemplo", 17, negrito=True, sombra=False)
+        y += 32
+        prontos = [p for p in self.PRONTOS if (RAIZ_ENGINE / p[0]).exists()]
+        colunas = max(1, min(3, (largura + 20) // 300))
+        cw = (largura - 20 * (colunas - 1)) // colunas
+        ih = cw * 9 // 16
+        ch = ih + 70
+        livre = self.dialogo is None and self.popup is None
+        for i, (pasta, titulo, sub) in enumerate(prontos):
+            r = pygame.Rect(x0 + (i % colunas) * (cw + 20), y + (i // colunas) * (ch + 20), cw, ch)
+            if r.bottom < 0 or r.top > H:
+                continue
+            hover = livre and r.collidepoint(ent.mouse_tela)
+            pygame.draw.rect(sup, (52, 56, 64) if hover else (44, 47, 54), r, border_radius=8)
+            mini = self._miniatura(RAIZ_ENGINE / pasta / "miniatura.png", cw - 16, ih - 8)
+            if mini is not None:
+                sup.blit(mini, (r.x + 8, r.y + 8))
+            else:
+                pygame.draw.rect(sup, (30, 32, 38), (r.x + 8, r.y + 8, cw - 16, ih - 8), border_radius=4)
+            pygame.draw.rect(sup, COR["play"] if hover else (60, 64, 72), r, 2 if hover else 1, border_radius=8)
+            ui.texto(r.x + 14, r.y + ih + 12, titulo, 16, negrito=True, sombra=False, cor=(235, 238, 245))
+            ui.texto(r.x + 14, r.y + ih + 38, sub, 12, sombra=False, cor=COR["texto2"])
+            # botão Jogar no canto da miniatura (aparece com o mouse em cima)
+            if hover:
+                rj = pygame.Rect(r.right - 96, r.y + 16, 80, 28)
+                if botao(ui, rj, "► Jogar", True, cor=(46, 125, 79), tamanho=13):
+                    self.jogar_projeto(RAIZ_ENGINE / pasta)
+                    return
+                if ent.clicou(1):
+                    self.abrir_projeto(RAIZ_ENGINE / pasta)
+                    return
+        y += ((len(prontos) + colunas - 1) // colunas) * (ch + 20) + 14
+        # ---------------- recentes ----------------
+        ui.texto(x0, y, "Projetos recentes", 17, negrito=True, sombra=False)
+        y += 32
         try:
             recentes = json.loads(RECENTES.read_text(encoding="utf-8")) if RECENTES.exists() else []
         except Exception:
             recentes = []
-        y += 30
+        recentes = [p for p in recentes if (Path(p) / "projeto.json").exists()]
+        if not recentes:
+            ui.texto(x0, y + 4, "Nenhum ainda: os projetos que você abrir aparecem aqui.", 13, sombra=False,
+                     cor=COR["texto2"])
+            y += 30
         for p in recentes:
-            if not (Path(p) / "projeto.json").exists():
-                continue
-            r = pygame.Rect(60, y, 700, 44)
-            hover = r.collidepoint(self.motor.entrada.mouse_tela)
-            pygame.draw.rect(ui.surface, COR["hover"] if hover else COR["fundo"], r, border_radius=4)
-            ui.texto(r.x + 14, r.y + 6, Path(p).name, 15, negrito=True, sombra=False)
-            ui.texto(r.x + 14, r.y + 25, p, 12, sombra=False, cor=COR["texto2"])
-            if hover and self.motor.entrada.clicou(1):
-                self.abrir_projeto(p)
-                return
-            y += 50
+            r = pygame.Rect(x0, y, min(largura, 900), 46)
+            if r.bottom > 0 and r.top < H:
+                hover = livre and r.collidepoint(ent.mouse_tela)
+                pygame.draw.rect(sup, (52, 56, 64) if hover else (44, 47, 54), r, border_radius=6)
+                pygame.draw.rect(sup, COR["destaque"], (r.x, r.y + 8, 3, r.h - 16))
+                ui.texto(r.x + 16, r.y + 7, Path(p).name, 15, negrito=True, sombra=False)
+                caminho = p if len(p) <= 90 else "…" + p[-89:]
+                ui.texto(r.x + 16, r.y + 27, caminho, 11, sombra=False, cor=COR["texto2"])
+                if hover:
+                    rx = pygame.Rect(r.right - 34, r.y + 11, 24, 24)
+                    if botao(ui, rx, "×", True, tamanho=15):
+                        self.esquecer_recente(p)
+                        return
+                    if ent.clicou(1):
+                        self.abrir_projeto(p)
+                        return
+            y += 52
+        # não deixa rolar além do fim
+        fim = y + rol + 30
+        self.rolagem_hub = max(0, min(rol, max(0, fim - H)))
 
 
 def main(argv=None):

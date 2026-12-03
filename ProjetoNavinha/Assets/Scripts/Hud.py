@@ -23,6 +23,7 @@ class Hud(Componente):
         self._curta = None
         self._flutuantes = []            # [texto, x, y, tempo]
         self.vida_chefe = None           # (vida, total) enquanto o chefe estiver vivo
+        self.setor = (1, N.SETORES[1][0])
         self.motor.sair_com_esc = False  # Esc volta ao menu em vez de fechar o jogo
 
     # --- chamado pelos outros scripts e pela DSL --------------------------------------------------
@@ -88,8 +89,14 @@ class Hud(Componente):
         ui.texto(esq / 2, 72, f"{self.pontos:07d}", 22, AMARELO, "center", fonte=f)
         ui.texto(esq / 2, 130, "RECORDE", 14, CINZA, "center", negrito=True)
         ui.texto(esq / 2, 156, f"{max(self.recorde, self.pontos):07d}", 16, BRANCO, "center", fonte=f)
-        ui.texto(esq / 2, h - 70, "WASD / setas", 12, CINZA, "center", negrito=True)
-        ui.texto(esq / 2, h - 50, "Espaço atira", 12, CINZA, "center", negrito=True)
+        ui.texto(esq / 2, 220, f"SETOR {self.setor[0]} / 3", 16, CINZA, "center", negrito=True)
+        ui.texto(esq / 2, 246, self.setor[1], 15, (140, 230, 255), "center", negrito=True)
+        for i in range(3):                               # bolinhas do progresso da campanha
+            cor = AMARELO if i < self.setor[0] else (50, 50, 70)
+            ui.retangulo((esq / 2 - 38 + i * 28, 272, 20, 8), cor, raio=3)
+        ui.texto(esq / 2, h - 90, "WASD / setas", 12, CINZA, "center", negrito=True)
+        ui.texto(esq / 2, h - 70, "Espaço atira", 12, CINZA, "center", negrito=True)
+        ui.texto(esq / 2, h - 50, "X  bomba", 12, CINZA, "center", negrito=True)
         ui.texto(esq / 2, h - 30, "Shift  P  Esc", 12, CINZA, "center", negrito=True)
         # painel da direita: vidas, arma, escudo
         j = N.jogador(self.cena)
@@ -106,7 +113,19 @@ class Hud(Componente):
             ui.retangulo((cx - 50 + i * 26, 170, 22, 14), cor, raio=3)
         ui.texto(cx, 210, "ESCUDO", 16, CINZA, "center", negrito=True)
         ui.barra((cx - 55, 230, 110, 12), (j.escudo / 10.0) if j else 0, cor=(90, 170, 255))
+        ui.texto(cx, 268, "BOMBAS (X)", 16, CINZA, "center", negrito=True)
+        bombas = j.bombas if j else 0
+        for i in range(3):
+            cor = (255, 120, 80) if i < bombas else (50, 50, 70)
+            ui.retangulo((cx - 40 + i * 28, 290, 22, 22), cor, raio=11)
+        ui.texto(cx, 336, "DRONES", 16, CINZA, "center", negrito=True)
+        drones = len(j.drones) if j else 0
+        for i in range(2):
+            cor = (120, 200, 255) if i < drones else (50, 50, 70)
+            ui.retangulo((cx - 26 + i * 30, 358, 22, 14), cor, raio=3)
         # barra do chefe
+        if self.vida_chefe and self.vida_chefe[0] <= 0:
+            self.vida_chefe = None                       # o chefe caiu: a barra some
         if self.vida_chefe:
             v, t = self.vida_chefe
             ui.texto((esq + dir_) / 2, 10, "CHEFE", 13, (255, 120, 120), "midtop", negrito=True)

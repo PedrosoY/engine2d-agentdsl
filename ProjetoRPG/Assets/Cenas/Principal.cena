@@ -1,0 +1,101 @@
+{
+  "nome": "Principal",
+  "objetos": [
+    {
+      "nome": "Titulo",
+      "tag": "",
+      "ativo": true,
+      "transform": {
+        "x": 0.0,
+        "y": 0.0,
+        "rotacao": 0.0,
+        "escala_x": 1.0,
+        "escala_y": 1.0
+      },
+      "componentes": [
+        {
+          "tipo": "TextoUI",
+          "campos": {
+            "texto": "Cristais de Aurel (modo 3D)",
+            "tamanho": 36,
+            "cor": [
+              1,
+              0.9,
+              0.55,
+              1
+            ],
+            "x": 640,
+            "y": 250,
+            "negrito": true,
+            "ancora": "midtop"
+          }
+        }
+      ],
+      "filhos": []
+    },
+    {
+      "nome": "Aviso",
+      "tag": "",
+      "ativo": true,
+      "transform": {
+        "x": 0.0,
+        "y": 0.0,
+        "rotacao": 0.0,
+        "escala_x": 1.0,
+        "escala_y": 1.0
+      },
+      "componentes": [
+        {
+          "tipo": "TextoUI",
+          "campos": {
+            "texto": "Este jogo usa o modo 3D da engine: aperte Play para jogar.",
+            "tamanho": 20,
+            "cor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "x": 640,
+            "y": 310,
+            "negrito": false,
+            "ancora": "midtop"
+          }
+        }
+      ],
+      "filhos": []
+    },
+    {
+      "nome": "Codigo",
+      "tag": "",
+      "ativo": true,
+      "transform": {
+        "x": 0.0,
+        "y": 0.0,
+        "rotacao": 0.0,
+        "escala_x": 1.0,
+        "escala_y": 1.0
+      },
+      "componentes": [
+        {
+          "tipo": "TextoUI",
+          "campos": {
+            "texto": "Código: Assets/Scripts/rpg.py   ·   IA dos monstros: Assets/Agentes/monstros.agt",
+            "tamanho": 16,
+            "cor": [
+              0.75,
+              0.8,
+              0.95,
+              1
+            ],
+            "x": 640,
+            "y": 345,
+            "negrito": false,
+            "ancora": "midtop"
+          }
+        }
+      ],
+      "filhos": []
+    }
+  ]
+}

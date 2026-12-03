@@ -1,36 +1,35 @@
-FÁBRICA DE SORVETE (jogo de programação: The Farmer Was Replaced + Papa's Freezeria)
+FÁBRICA DE SORVETE: um jogo de programação com a AgentDSL
 
-Você começa com a fábrica vazia: um robô e o armazém de casquinhas. Não dá para controlar o robô
-direto: você escreve o PROGRAMA dele (AgentDSL) em janelas de código flutuantes e aperta Executar.
-O tutorial (janela Informação) ensina a sintaxe: pegar e devolver uma casquinha, tratar falhas com
-objetivos (+!g / -!g) e montar o primeiro sorvete.
+Você não controla os robôs pelo teclado: escreve o PROGRAMA deles (AgentDSL) no painel da direita e
+aperta Executar. São 9 fases, cada uma com uma lição e uma parte nova da linguagem:
 
-Um sorvete passa por etapas, como no Papa's Freezeria:
-  casquinha (tamanho) -> sorvete (creme/chocolate/misto) -> massa -> bater (pouco/medio/bem)
-  -> calda -> coberturas -> entregar
-Cada etapa pode FALHAR (a casquinha quebra, o sorvete derrama, passa do ponto...). O cliente paga
-pela nota: quanto mais o sorvete se parece com o pedido, mais ele paga.
+  1 O primeiro sorvete      sequência de comandos (+!objetivo <- a; b; c.)
+  2 Sem parar               um objetivo que chama a si mesmo (repetir)
+  3 Quando dá errado        falhas e planos -!objetivo
+  4 Cada um pede um sabor   condições e variáveis (pedido_sabor(S))
+  5 Com ou sem cobertura    vários planos, nao, verdadeiro
+  6 Dois robôs              vários agentes com o mesmo programa
+  7 Linha de produção       uma janela por robô, bancada, avisar e +recado
+  8 Memória                 crenças próprias, -+crença, comparações
+  9 A franquia              o agente gerente compra robôs sozinho
 
-Na Árvore (T) você compra estações, opções do cardápio, partes da linguagem (condições, variáveis,
-operadores, memória, relógio, comunicação, gerente), mais robôs e bancadas. Com várias janelas,
-cada robô pode ter seu próprio programa e eles passam o sorvete um para o outro (multiagente).
+Os comandos levam tempo: o robô anda até a estação, espera a vez e trabalha. Enquanto isso o plano
+fica parado (modo com intenções da AgentDSL, como no Jason). Se um comando falha, o objetivo falha e o
+robô procura um plano -!objetivo; depois dele, continua de onde estava.
 
-Teclas: Ctrl+Enter executa a janela · T árvore · F1 comandos e erros comuns · Esc fecha
-Editor: autocompletar (Tab/Enter, setas, Ctrl+Espaço) e quebra de linha automática.
-Atalhos do VS Code: Ctrl+A, Shift/Ctrl+Shift+setas, mouse (arrastar, 2/3 cliques), Ctrl+C/X/V,
-Ctrl+Z/Y, Ctrl+D, Ctrl+L, Alt+setas, Ctrl+Shift+K, Ctrl+/, Tab/Shift+Tab, Ctrl+F (lista completa no F1).
-Janelas: arraste pela barra e redimensione puxando qualquer borda.
-Progresso salvo em Saves/progresso.json (menu ≡ > Recomeçar do zero).
+Teclas: Ctrl+Enter executa · Esc abre o mapa de fases · x1/x2/x4 mudam a velocidade
+Editor: autocompletar (Tab/Enter), Ctrl+Z/Y, Ctrl+C/X/V, Ctrl+/ comenta, Alt+setas movem a linha.
+Progresso em Saves/progresso.json (apague para recomeçar).
+
+Modo demonstração (o jogo se joga sozinho, da fase 1 à franquia):
+    python demo_sorveteria.py            (Espaço pausa, + e - mudam a velocidade)
 
 Onde está cada coisa:
-- Assets/Scripts/Itens.py        -> cardápio, preços e as percepções que a DSL conhece
-- Assets/Scripts/Robo.py         -> fila de comandos, objetivos (pilha), falhas, bancadas, avisar
-- Assets/Scripts/Fabrica.py      -> clientes, pedidos, nota, árvore, salvamento, HUD
-- Assets/Scripts/Desbloqueios.py -> árvore, verificação da AST (recursos bloqueados), tela F1
-- Assets/Scripts/Erros.py        -> mensagens amigáveis para os erros comuns
-- Assets/Scripts/Painel.py       -> janelas, compilação das janelas, telas (início, árvore...)
-- Assets/Scripts/Janelas.py      -> janelas flutuantes (arrastar, redimensionar, minimizar)
-- Assets/Scripts/Tutorial.py     -> passos do tutorial
-- Solucoes/                      -> programas prontos (spoiler!)
+- Assets/Scripts/Fases.py      -> as 9 fases: lição, cardápio, objetivo e solução
+- Assets/Scripts/Robo.py       -> comandos dos robôs (andar, esperar a vez, falhar)
+- Assets/Scripts/Loja.py       -> clientes, caixa, objetivo, janelas -> programa da DSL, gerente
+- Assets/Scripts/Interface.py  -> painel de código, lição, mapa de fases, vitória
+- Assets/Scripts/EditorCodigo.py -> editor de texto com os atalhos do VS Code
+- Solucoes/                    -> a solução de cada fase (spoiler!)
 
 Sprites: Kenney (Tiny Factory e Pixel Platformer Food Expansion), licença CC0.

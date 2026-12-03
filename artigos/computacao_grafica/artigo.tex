@@ -16,33 +16,34 @@
            {→}{{$\rightarrow$}}1 {←}{{$\leftarrow$}}1 {×}{{$\times$}}1 {·}{{$\cdot$}}1 {θ}{{$\theta$}}1}
 
 \begin{document}
-\title{Desenvolvimento de uma Engine Gráfica 2D com Editor Visual \\ para Renderização e Iluminação de Sprites com OpenGL}
+\title{Engine Gráfica com Editor Visual para Sprites 2D e Cenários 3D com \textit{Billboards}: \\ \textit{Frustum Culling} por AABB e Volumes de Sombra com \textit{Stencil}}
 \author{\IEEEauthorblockN{Pedro Paulo Santos de Jesus Junior -- Luiz Filipe Chiarinotti}
 \IEEEauthorblockA{\textit{Engenharia de Computação} \\ \textit{FHO -- Fundação Hermínio Ometto}\\ Araras, Brasil \\ RA 113538 -- RA 113079}}
 \maketitle
 \begin{abstract}
-This paper presents a 2D graphics engine for sprite rendering written in Python with OpenGL 3.3, together with a visual scene editor. The engine organizes the scene as game objects with components and supports PNG textures with alpha blending, homogeneous transformations, a hierarchy of transforms, draw order by sorting layers, instanced batch rendering, 2D lighting with stencil shadow volumes, physics with gravity and a tile map editor. Following the research axis of real-time visualization of large models, view frustum culling was adapted from 3D CAD/BIM scenes to 2D. Experiments show that batching sprites by texture reduces the frame time about five times, that culling discards up to 98\% of the sprites in large worlds, and that each light costs about 0.1 ms per frame. Six game projects were built with the engine.
+This paper presents a 2D graphics engine for sprite rendering written in Python with OpenGL 3.3, together with a visual scene editor. The engine organizes the scene as game objects with components and supports PNG textures with alpha blending, homogeneous transformations, a hierarchy of transforms, draw order by sorting layers, instanced batch rendering, 2D lighting with stencil shadow volumes, physics with gravity and a tile map editor. Following the research axis of real-time visualization of large models, view frustum culling was adapted from 3D CAD/BIM scenes to 2D. Experiments show that batching sprites by texture reduces the frame time about five times, that culling discards up to 98\% of the sprites in large worlds, and that each light costs about 0.1 ms per frame. The engine was then extended with a 3D mode in the style of Fez and Xenogears: a voxel scenery with an orbiting camera and characters drawn as cylindrical billboards. In this mode, view frustum culling tests the axis-aligned bounding boxes of world chunks against planes extracted from the view-projection matrix, and shadows are rendered with stenciled shadow volumes, using z-pass or the robust z-fail method with an infinite projection. Stress tests show that culling reduces the frame time of a 982-chunk world by 5.4 times, and that the playable demo runs at 81 FPS with z-pass shadows and 58 FPS with z-fail on an integrated GPU. Six 2D game projects and a playable 3D demo were built with the engine.
 \end{abstract}
 \begin{IEEEkeywords}
-Computação Gráfica, Engine 2D, OpenGL, Sprites, Iluminação 2D, Sombras, Frustum Culling, Editor de Cenas
+Computação Gráfica, Engine de Jogos, OpenGL, Sprites, Billboards, Frustum Culling, AABB, Volumes de Sombra, Stencil Buffer
 \end{IEEEkeywords}
 \section*{Resumo}
-Este trabalho apresenta uma engine gráfica 2D para renderização de sprites, escrita em Python com OpenGL 3.3, acompanhada de um editor visual de cenas. A engine organiza a cena em objetos com componentes e oferece texturas PNG com transparência, transformações em coordenadas homogêneas, hierarquia de objetos, ordem de desenho por camadas, desenho em lote com \textit{instancing}, iluminação 2D com sombras por \textit{stencil}, física com gravidade e um editor de mapas por blocos. Seguindo o eixo de visualização em tempo real de modelos grandes, o \textit{view frustum culling} de cenas CAD/BIM foi adaptado para 2D. Os testes mostraram que agrupar sprites por textura reduz o tempo de cada quadro em cerca de cinco vezes, que o \textit{culling} descarta até 98\% dos sprites em mundos grandes e que cada luz custa cerca de 0,1 ms por quadro.
+Este trabalho apresenta uma engine gráfica 2D para renderização de sprites, escrita em Python com OpenGL 3.3, acompanhada de um editor visual de cenas. A engine organiza a cena em objetos com componentes e oferece texturas PNG com transparência, transformações em coordenadas homogêneas, hierarquia de objetos, ordem de desenho por camadas, desenho em lote com \textit{instancing}, iluminação 2D com sombras por \textit{stencil}, física com gravidade e um editor de mapas por blocos. Seguindo o eixo de visualização em tempo real de modelos grandes, o \textit{view frustum culling} de cenas CAD/BIM foi adaptado para 2D. Os testes mostraram que agrupar sprites por textura reduz o tempo de cada quadro em cerca de cinco vezes, que o \textit{culling} descarta até 98\% dos sprites em mundos grandes e que cada luz custa cerca de 0,1 ms por quadro. Em seguida, a engine ganhou um modo 3D no estilo de \textit{Fez} e \textit{Xenogears}: cenário de blocos com câmera girável e personagens desenhados como \textit{billboards}. Nele, o \textit{view frustum culling} testa as caixas envolventes alinhadas aos eixos (AABB) dos pedaços do mundo contra os planos extraídos da matriz de projeção, e as sombras são feitas com volumes de sombra no \textit{stencil buffer}, pelos métodos z-pass e z-fail, este com projeção sem plano de fundo. Nos testes de estresse, o \textit{culling} reduziu em 5,4 vezes o tempo de quadro de um mundo com 982 pedaços, e o jogo de demonstração roda a 81 FPS com sombras z-pass e a 58 FPS com z-fail numa GPU integrada.
 
 \section{Introdução}
 Motores gráficos organizam as operações necessárias para gerar imagens em tempo real: carregar texturas, representar os objetos, aplicar transformações, decidir a ordem de desenho e calcular a iluminação. As engines comerciais escondem essas etapas atrás de um editor visual. Construir uma engine própria permite estudar o que existe por trás dessas abstrações.
-Este trabalho apresenta uma engine exclusivamente 2D, escrita em Python com OpenGL 3.3. A unidade básica de desenho é o \textit{sprite}: uma imagem aplicada como textura sobre um quadrilátero, com posição, rotação, escala e uma ordem de desenho. A engine é organizada em objetos e componentes: a cena é formada por objetos com um \textit{Transform} e uma lista de componentes, e um editor visual permite montar as cenas com o mouse. Além do desenho de sprites, foram implementados iluminação 2D com sombras, física com gravidade e um editor de mapas por blocos.
-O trabalho se insere no \textbf{Eixo 2 (Engenharia Civil e Modelação CAD)}: a técnica de descarte de objetos fora do campo de visão, estudada para visualizar modelos BIM em tempo real, foi adaptada para uma engine 2D de jogos com milhares de sprites. O objetivo geral é desenvolver uma engine capaz de instanciar, transformar, organizar, iluminar e renderizar sprites em tempo real; os objetivos específicos são implementar as texturas, as transformações e a ordem de desenho, o pipeline com desenho em lote, o \textit{frustum culling} 2D, a iluminação com sombras e o editor, e medir o desempenho.
+Este trabalho apresenta uma engine escrita em Python com OpenGL 3.3, inicialmente 2D e depois estendida para cenários 3D. A unidade básica de desenho é o \textit{sprite}: uma imagem aplicada como textura sobre um quadrilátero, com posição, rotação, escala e uma ordem de desenho. A engine é organizada em objetos e componentes: a cena é formada por objetos com um \textit{Transform} e uma lista de componentes, e um editor visual permite montar as cenas com o mouse. Além do desenho de sprites, foram implementados iluminação 2D com sombras, física com gravidade e um editor de mapas por blocos. Por fim, foi criado um modo 3D em que o cenário é tridimensional, feito de blocos, com câmera girável, e os personagens continuam sendo sprites desenhados como \textit{billboards}, no estilo de \textit{Fez} \cite{fez2012}, \textit{Breath of Fire IV} \cite{bof4} e \textit{Xenogears} \cite{xenogears1998}.
+O trabalho se insere no \textbf{Eixo 2 (Engenharia Civil e Modelação CAD)}, com o \textit{view frustum culling} por caixas envolventes (AABB) usado para visualizar modelos BIM em tempo real \cite{johansson2015,assarsson2000}, e no \textbf{Eixo 7}, com os volumes de sombra desenhados no \textit{stencil buffer} \cite{crow1977,heidmann1991,everitt2002}. As duas técnicas foram primeiro adaptadas para 2D e depois implementadas na forma original, em 3D. O objetivo geral é desenvolver uma engine capaz de instanciar, transformar, organizar, iluminar e renderizar sprites e cenários em tempo real; os objetivos específicos são implementar as texturas, as transformações e a ordem de desenho, o pipeline com desenho em lote, o \textit{frustum culling} em 2D e em 3D, a iluminação com sombras em 2D e em 3D, o editor e um jogo 3D de demonstração, e medir o desempenho com testes de estresse.
 
 \section{Trabalhos Relacionados}
 O OpenGL fornece acesso ao pipeline gráfico: os vértices são processados por um \textit{vertex shader}, rasterizados e coloridos por um \textit{fragment shader} \cite{segal2010,akenine2018}. Em 2D, os sprites são quadriláteros texturizados que reutilizam a mesma geometria. Engines de jogos organizam a cena com objetos e componentes de transformação, renderização e lógica \cite{gregory2018}.
 Johansson, Roupé e Bosch-Sijtsema \cite{johansson2015} mostram que modelos BIM com milhares de objetos só são visualizados em tempo real com técnicas que evitam enviar à GPU o que não está visível, como o \textit{frustum culling} e a redução de chamadas de desenho. Assarsson e Möller \cite{assarsson2000} descrevem testes rápidos do volume envolvente contra a pirâmide de visão, e a ideia de organizar a cena para descartar regiões vem de Clark \cite{clark1976}.
-Para as sombras, Crow \cite{crow1977} propôs os volumes de sombra, e Heidmann \cite{heidmann1991} mostrou como calculá-los em tempo real com o \textit{stencil buffer}. Neste trabalho a mesma ideia é aplicada em 2D. Na física, a grade espacial \cite{teschner2003,ericson2005} reduz os pares de objetos testados.
+Gribb e Hartmann \cite{gribb2001} mostram que os seis planos do \textit{frustum} saem diretamente das linhas da matriz de projeção e visão, e Greene \cite{greene1994} reduz o teste de uma caixa contra um poliedro convexo a dois cantos por plano, que é a base da versão otimizada de Assarsson e Möller.
+Para as sombras, Crow \cite{crow1977} propôs os volumes de sombra, e Heidmann \cite{heidmann1991} mostrou como calculá-los em tempo real com o \textit{stencil buffer}, contando quantas faces do volume ficam na frente de cada pixel (z-pass). Esse método falha quando a câmera está dentro de uma sombra; Bilodeau e Songy \cite{bilodeau1999} e Carmack \cite{carmack2000} inverteram a contagem, considerando as faces atrás do pixel (z-fail), e Everitt e Kilgard \cite{everitt2002} tornaram o método robusto com uma projeção sem plano de fundo e vértices no infinito. A alternativa mais usada hoje são os mapas de sombra \cite{williams1978}, que trocam a geometria extra por uma textura de profundidade e sofrem com o serrilhado. Neste trabalho os volumes de sombra são aplicados em 2D e em 3D. Na física, a grade espacial \cite{teschner2003,ericson2005} reduz os pares de objetos testados.
 
 \section{Metodologia e Modelagem Computacional}
 
 \subsection{Arquitetura Geral}
-A engine usa Pygame para a janela e a entrada, PyOpenGL para o OpenGL 3.3 e NumPy para cálculos vetorizados. Os módulos principais são o motor (loop), a cena, os objetos e componentes, as texturas, o renderizador, a física, a interface e o editor. A cada quadro o motor processa os eventos, atualiza os componentes, executa a física, copia as poses dos objetos para os sprites, monta o mapa de luz, ordena e descarta os sprites invisíveis, desenha e apresenta a imagem.
+A engine usa Pygame para a janela e a entrada, PyOpenGL para o OpenGL 3.3 e NumPy para cálculos vetorizados. Os módulos principais são o motor (loop), a cena, os objetos e componentes, as texturas, o renderizador, a física, a interface e o editor. A cada quadro o motor processa os eventos, atualiza os componentes, executa a física, copia as poses dos objetos para os sprites, monta o mapa de luz, ordena e descarta os sprites invisíveis, desenha e apresenta a imagem. O modo 3D é um pacote separado (\texttt{tres\_d}) que reaproveita a compilação de \textit{shaders} e as texturas da engine, com um contexto que também tem \textit{z-buffer} de 24 bits e \textit{stencil} de 8 bits, e um renderizador próprio.
 
 \subsection{Sprites e Transformações}
 Cada sprite é representado por
@@ -95,6 +96,42 @@ As sombras usam volumes de sombra 2D \cite{crow1977,heidmann1991}. Para cada obj
 \label{fig:luz}
 \end{figure}
 
+\subsection{Modo 3D: Cenário de Blocos com Personagens em Billboards}
+Para levar a engine às técnicas originais dos dois eixos, em 3D, foi criado um modo com cenário tridimensional e personagens desenhados como sprites, no estilo de \textit{Fez} \cite{fez2012}, \textit{Breath of Fire IV} \cite{bof4} e \textit{Xenogears} \cite{xenogears1998}: o mapa é 3D e a câmera gira em volta do jogador, mas os personagens continuam sendo imagens 2D. O cenário é uma grade de blocos (\textit{voxels}) dividida em pedaços de 16 $\times$ 16 colunas. Cada pedaço vira uma malha na GPU com a sua caixa envolvente alinhada aos eixos (AABB); só entram na malha as faces de blocos cujo vizinho daquele lado está vazio, o que elimina as faces escondidas, inclusive na divisa entre pedaços. As texturas dos blocos são geradas por código num atlas.
+A câmera é orbital: o olho fica em
+\begin{equation}
+\mathbf{e} = \mathbf{a} + d\,(\cos\phi\sin\psi,\; \sin\phi,\; \cos\phi\cos\psi)
+\end{equation}
+onde $\mathbf{a}$ é o alvo (o jogador), $d$ a distância, $\psi$ o giro e $\phi$ a inclinação; as teclas Q e E giram a câmera de 90$^\circ$ em 90$^\circ$, como em \textit{Fez}. A matriz de visão é a \textit{look-at} e a projeção é perspectiva. Cada personagem é um \textit{billboard} cilíndrico: um quadrilátero de largura $w$ e altura $h$ com os vértices
+\begin{equation}
+\mathbf{p} = \mathbf{b} + s\,w\,\mathbf{r} + t\,h\,\mathbf{y}, \quad s \in \{-\tfrac{1}{2}, \tfrac{1}{2}\},\; t \in \{0, 1\}
+\end{equation}
+onde $\mathbf{b}$ são os pés do personagem, $\mathbf{r} = (\cos\psi, 0, -\sin\psi)$ é a direita da câmera e $\mathbf{y}$ o eixo vertical. O quadrilátero gira só em torno de Y, então o personagem fica sempre de pé e de frente para a câmera. Todos os \textit{billboards} são montados no NumPy e desenhados numa chamada, com o recorte da transparência no \textit{fragment shader}. Caixotes e postes são objetos instanciados de um cubo unitário.
+
+\subsection{View Frustum Culling 3D com AABBs}
+O \textit{frustum} é o tronco de pirâmide visto pela câmera. Seus seis planos são obtidos diretamente das linhas $\mathbf{m}_i$ da matriz $M = P\,V$ \cite{gribb2001}: um ponto está dentro quando $-w \le x, y, z \le w$ no espaço de recorte, o que dá
+\begin{equation}
+\pi_{esq,dir} = \mathbf{m}_3 \pm \mathbf{m}_0,\quad \pi_{inf,sup} = \mathbf{m}_3 \pm \mathbf{m}_1,\quad \pi_{perto,longe} = \mathbf{m}_3 \pm \mathbf{m}_2
+\end{equation}
+com cada plano $(\mathbf{n}, d)$ normalizado e a normal apontando para dentro. Para uma AABB, basta testar dois cantos por plano \cite{greene1994,assarsson2000}: o vértice positivo $\mathbf{p}$, mais avançado no sentido da normal (componente a componente, o máximo onde $n_k \ge 0$ e o mínimo onde $n_k < 0$), e o negativo $\mathbf{n}$, o oposto. A caixa está fora se $\mathbf{n}\cdot\mathbf{p} + d < 0$ para algum plano e totalmente dentro se $\mathbf{n}\cdot\mathbf{n}_v + d \ge 0$ para todos. Com o centro $\mathbf{c}$ e a meia extensão $\mathbf{h}$ da caixa, o mesmo teste fica
+\begin{equation}
+\mathbf{n}\cdot\mathbf{p} + d = (\mathbf{n}\cdot\mathbf{c} + d) + |\mathbf{n}|\cdot\mathbf{h}
+\end{equation}
+o que permite testar milhares de caixas com produtos de matrizes no NumPy, sem laço por objeto. O teste é aplicado aos pedaços do mundo (cada pedaço descartado é uma chamada de desenho a menos), aos objetos instanciados e aos \textit{billboards}. Para o \textit{culling} é usado um plano de fundo na distância de desenho, como nos visualizadores de modelos BIM \cite{johansson2015}. O mesmo teste descarta as luzes pontuais cuja esfera de alcance não toca o \textit{frustum}, e cada luz só redesenha os pedaços dentro do seu alcance.
+
+\subsection{Volumes de Sombra 3D com Stencil}
+As sombras seguem a ideia de Crow \cite{crow1977}: o volume de sombra de um objeto é a região do espaço que ele esconde da luz. Como o volume precisa ser fechado, os blocos do cenário são decompostos em poucas caixas: cada coluna é dividida em trechos sólidos contínuos, e colunas vizinhas com o mesmo trecho são unidas em retângulos, de forma gulosa. Para cada caixa e cada luz, as faces viradas para a luz são marcadas; as \textbf{arestas de silhueta} são as que separam uma face acesa de uma não acesa. O volume tem as laterais, quadriláteros que saem de cada aresta de silhueta para longe da luz, e as tampas: a da frente (faces acesas) e a de trás (faces não acesas, projetadas no infinito). Os vértices que vão ao infinito recebem $w = 0$ e o \textit{vertex shader} os transforma em
+\begin{equation}
+\mathbf{v}_\infty = (\mathbf{v}\,L_w - \mathbf{L}_{xyz},\; 0)
+\end{equation}
+onde $\mathbf{L} = (\mathbf{L}_{xyz}, L_w)$ é a posição da luz pontual ($L_w = 1$) ou a direção do sol ($L_w = 0$). Para que esses pontos não sejam cortados, a projeção não tem plano de fundo \cite{everitt2002}:
+\begin{equation}
+P_\infty = \begin{bmatrix} f/a & 0 & 0 & 0\\ 0 & f & 0 & 0\\ 0 & 0 & -1 & -2n\\ 0 & 0 & -1 & 0 \end{bmatrix}
+\end{equation}
+com $f = \cot(\mathrm{fov}/2)$, $a$ a proporção da tela e $n$ o plano perto.
+Cada quadro tem uma passada com a luz ambiente, que grava o \textit{z-buffer}, e uma passada por luz. Nela, os volumes são desenhados apenas no \textit{stencil}, sem cor e sem gravar profundidade, com o \textit{stencil} de duas faces: no método \textbf{z-pass} \cite{heidmann1991}, a face da frente que passa no teste de profundidade soma 1 e a de trás subtrai 1; no \textbf{z-fail} \cite{bilodeau1999,carmack2000}, a face de trás que falha no teste soma 1 e a da frente que falha subtrai 1, contando os volumes atrás do pixel. Depois a cena é desenhada de novo com a contribuição daquela luz (mistura aditiva e teste de profundidade ``menor ou igual''), só onde o \textit{stencil} ficou zero. O z-pass dispensa as tampas, mas erra quando a câmera está dentro de uma sombra; o z-fail é robusto, mas precisa das tampas \cite{everitt2002}. No modo automático, a engine testa se o segmento entre a câmera e a luz cruza alguma caixa (inflada pelo plano perto) e usa o z-fail só nesse caso.
+Para o sol, cada caixa é esticada até o chão na direção da luz, e só os volumes cuja caixa esticada toca o \textit{frustum} são gerados. Os personagens fazem sombra por uma caixa substituta invisível; para que o \textit{billboard} não fique dentro da própria sombra, eles recebem a luz antes de os volumes das caixas substitutas entrarem no \textit{stencil}. Os volumes são empurrados levemente para trás com \textit{polygon offset}, porque as tampas coincidem com as faces acesas do cenário.
+
 \subsection{Framebuffers, Física e Recursos de Cena}
 Para a tela cheia, o jogo é desenhado num \textit{framebuffer} na sua resolução, e esse quadro é ampliado para o monitor mantendo a proporção. A interface é desenhada numa superfície do Pygame e enviada como textura com \texttt{glTexSubImage2D}, sem cópia na CPU.
 A física tem corpos dinâmicos (com gravidade), cinemáticos e estáticos, colisores em círculo ou caixa e plataformas atravessáveis por baixo. A fase ampla usa grade espacial; a fase estreita calcula o vetor mínimo de separação, que afasta os corpos e anula a velocidade contra a superfície. O passo é dividido em subpassos quando algo se move rápido, e há consultas por raio. A cena também oferece partículas, fundos com paralaxe e mapas de blocos, cujos blocos sólidos são unidos em poucos retângulos de colisão.
@@ -108,6 +145,7 @@ O editor Fig.~\ref{fig:editor} tem os painéis \textit{Hierarchy} (arrastar reor
 \end{figure}
 
 \section{Resultados e Avaliação de Desempenho}
+\subsection{Engine 2D}
 Os testes foram feitos num notebook com GPU integrada AMD Radeon Vega 8, Python 3.13 e janela de 1280 $\times$ 720, sem sincronização vertical. Cada caso mediu centenas de quadros, com \texttt{glFinish} para incluir o tempo da GPU.
 A Tabela~\ref{tab:modos} mostra o tempo por quadro nos quatro modos. O custo é dominado pelas chamadas OpenGL feitas pelo Python: no lote com texturas misturadas quase não há agrupamento, e ele chega a ser mais lento que o individual. Agrupando por textura ou usando atlas, as chamadas caem para 20 ou 1 e o tempo cai cerca de cinco vezes. A resolução da janela quase não alterou o tempo, indicando que o gargalo é a CPU.
 \begin{table}[htbp]
@@ -160,16 +198,186 @@ Luzes & Sem sombra & Com sombra & Triângulos \\
 \label{tab:luzes}
 \end{center}
 \end{table}
-Na física, a grade espacial testou 1 976 pares com 2 000 objetos, contra 1 999 000 numa comparação de todos contra todos. A engine tem 110 testes automáticos, que verificam as transformações, a ordem de desenho, a física, a iluminação (medindo pixels da imagem) e o editor. Com ela foram feitos seis projetos de jogo, entre eles um \textit{shoot 'em up} com iluminação e sombras Fig.~\ref{fig:navinha} e um jogo de plataforma.
+Na física, a grade espacial testou 1 976 pares com 2 000 objetos, contra 1 999 000 numa comparação de todos contra todos. O projeto tem 138 testes automáticos, que verificam as transformações, a ordem de desenho, a física, a iluminação (medindo pixels da imagem) e o editor; os do modo 3D conferem o teste das AABBs contra o teste dos oito cantos, se cada volume de sombra é fechado e orientado para fora e, medindo pixels, que o \textit{culling} não muda a imagem e que, com a câmera dentro da sombra, o z-pass erra e o z-fail acerta. Com ela foram feitos seis projetos de jogo, entre eles um \textit{shoot 'em up} com iluminação e sombras Fig.~\ref{fig:navinha} e um jogo de plataforma.
 \begin{figure}[htbp]
 \centerline{\includegraphics[width=\columnwidth]{figuras/navinha_iluminacao.png}}
 \caption{Jogo feito com a engine: farol da nave com sombras dos meteoros, clarões das explosões e a luz do chefe.}
 \label{fig:navinha}
 \end{figure}
 
+\subsection{Modo 3D: Testes de Estresse}
+Os testes de estresse do modo 3D (\texttt{benchmark\_3d.py}) usam a mesma máquina e a mesma janela, com 15 quadros de aquecimento e 45 a 360 quadros medidos por caso, todos com \texttt{glFinish}; os resultados ficam em arquivos CSV com gráficos. Por causa do controle de energia do notebook, a mesma medida varia cerca de 1 a 2 ms entre execuções. A Fig.~\ref{fig:demo3d} mostra o jogo de demonstração, uma ilha flutuante de 64 $\times$ 64 colunas com 16 pedaços, em que o jogador junta poções fugindo de monstros. No mapa do jogo, com a câmera dando uma volta completa (Tabela~\ref{tab:tempo3d}), o quadro leva em média 6,1 ms sem sombras, 12,3 ms com z-pass e 17,2 ms com z-fail; com z-pass, até o percentil 95 fica abaixo de 16,7 ms (60 FPS). Com a câmera fora das sombras, o modo automático equivale ao z-pass.
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=\columnwidth]{figuras/3d_demo.png}}
+\caption{Modo 3D: cenário de blocos com sombras do sol, personagens em \textit{billboards} (cavaleiro, mago e fantasma), caixotes instanciados e poções.}
+\label{fig:demo3d}
+\end{figure}
+\begin{table}[htbp]
+\caption{Tempo de quadro (ms) no mapa do demo, com a câmera girando 360$^\circ$}
+\begin{center}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrr}
+\toprule
+Configuração & Média & P95 & P99 & FPS \\
+\midrule
+sem sombra & 6,1 & 8,0 & 9,0 & 164 \\
+z-pass & 12,3 & 16,0 & 22,6 & 82 \\
+z-fail & 17,2 & 21,2 & 27,9 & 58 \\
+z-fail sem culling & 18,7 & 22,8 & 47,3 & 53 \\
+\bottomrule
+\end{tabular}
+\label{tab:tempo3d}
+\end{center}
+\end{table}
+
+\textbf{Custo do teste das AABBs.} A Tabela~\ref{tab:aabb} compara o teste de rejeição pelo vértice positivo em NumPy, a classificação completa (fora, cruza, dentro) e o mesmo teste num laço em Python, caixa por caixa, para caixas espalhadas num cubo de 1000 unidades. Os três dão o mesmo resultado (verificado nos testes automáticos contra o teste dos oito cantos). O NumPy testa 10\,000 caixas em 0,89 ms, 33 vezes menos que o laço; para 100\,000 caixas, o laço sozinho já gastaria 19 quadros de 60 FPS.
+\begin{table}[htbp]
+\caption{Tempo na CPU do teste AABB $\times$ \textit{frustum} (ms)}
+\begin{center}
+\begin{tabular}{rrrr}
+\toprule
+Caixas & Rejeição & 3 estados & Laço Python \\
+\midrule
+100 & 0,28 & 0,22 & 0,3 \\
+1\,000 & 0,30 & 0,28 & 4,2 \\
+10\,000 & 0,89 & 2,83 & 29,6 \\
+100\,000 & 12,57 & 36,91 & 309,2 \\
+1\,000\,000 & 158,52 & 225,52 & --- \\
+\bottomrule
+\end{tabular}
+\label{tab:aabb}
+\end{center}
+\end{table}
+
+\textbf{\textit{Frustum culling} em mundos grandes.} Foram gerados mundos de 32 $\times$ 32 a 512 $\times$ 512 colunas (de 4 a 982 pedaços), com ilhas, casas e árvores, um caixote a cada 16 colunas e um \textit{billboard} a cada 64, e a câmera do jogo girando no centro. A Tabela~\ref{tab:culling3d} e a Fig.~\ref{fig:culling3d} mostram que, com o mundo inteiro na tela, o teste só acrescenta custo, mas a partir de 64 pedaços ele compensa: no maior mundo, com 1\,445 mil triângulos, só 43 pedaços são desenhados, 93\% dos triângulos são descartados e o tempo de quadro cai de 82,7 para 15,3 ms (5,4 vezes), de 12 para 65 FPS. Com o \textit{culling}, o tempo quase não cresce com o tamanho do mundo, porque depende do que está na tela, como nos visualizadores de BIM \cite{johansson2015}.
+\begin{table}[htbp]
+\caption{\textit{Frustum culling} 3D por AABB: tempo médio por quadro (ms) sem e com \textit{culling}}
+\begin{center}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{rrrrr}
+\toprule
+Pedaços & Triângulos & Sem & Com & Descartados \\
+\midrule
+4 & 8 mil & 5,2 & 5,9 & 0\% \\
+16 & 25 mil & 6,6 & 8,0 & 8\% \\
+64 & 96 mil & 10,4 & 8,6 & 43\% \\
+250 & 409 mil & 27,5 & 11,9 & 79\% \\
+982 & 1\,445 mil & 82,7 & 15,3 & 93\% \\
+\bottomrule
+\end{tabular}
+\label{tab:culling3d}
+\end{center}
+\end{table}
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=\columnwidth]{figuras/3d_culling.png}}
+\caption{Tempo de quadro com e sem \textit{frustum culling} e porcentagem de triângulos descartados, por tamanho do mundo (linha tracejada: 60 FPS).}
+\label{fig:culling3d}
+\end{figure}
+A Fig.~\ref{fig:frustum} mostra o recorte: com o \textit{frustum} congelado (linhas amarelas) e a câmera afastada, só os pedaços que tocam a pirâmide aparecem. A memória está na Tabela~\ref{tab:memoria}: os \textit{buffers} e texturas na GPU crescem com o número de faces visíveis do mundo, e a RAM do processo inclui a grade de blocos e as malhas antes do envio.
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=\columnwidth]{figuras/3d_frustum.png}}
+\caption{\textit{Frustum} congelado (amarelo) visto de cima: os pedaços fora dele não geram chamadas de desenho.}
+\label{fig:frustum}
+\end{figure}
+\begin{table}[htbp]
+\caption{Memória por tamanho do mundo}
+\begin{center}
+\begin{tabular}{rrrr}
+\toprule
+Pedaços & GPU (MB) & RAM (MB) & Montagem (s) \\
+\midrule
+4 & 0,9 & 188 & 0,06 \\
+16 & 2,2 & 194 & 0,16 \\
+64 & 8,2 & 220 & 0,61 \\
+250 & 34,7 & 268 & 1,69 \\
+982 & 120,1 & 416 & 11,74 \\
+\bottomrule
+\end{tabular}
+\label{tab:memoria}
+\end{center}
+\end{table}
+
+\textbf{Volumes de sombra.} A Fig.~\ref{fig:zpasszfail} mostra a diferença entre os métodos: com a câmera fora da sombra os dois coincidem; com a câmera dentro, o z-pass inverte a sombra (o chão sombreado fica claro e o resto escuro), e o z-fail acerta. Para medir o custo, caixas de tamanhos aleatórios foram espalhadas num chão de 96 $\times$ 96 blocos sob o sol (Tabela~\ref{tab:sombras3d} e Fig.~\ref{fig:sombras3d}). Com 1\,000 caixas, o quadro passa de 7,9 ms sem sombras para 11,8 ms com z-pass e 15,2 ms com z-fail; com 4\,000 caixas, chega a 24,6 e 32,1 ms. O z-fail desenha 50\% mais triângulos (as tampas) e gasta mais na CPU, que monta os volumes a cada quadro (13,0 ms com 4\,000 caixas).
+\begin{figure*}[htbp]
+\centerline{\includegraphics[width=0.8\textwidth]{figuras/3d_zpass_zfail.png}}
+\caption{Volumes de sombra com a câmera fora (em cima) e dentro (embaixo) da sombra da caixa. Com a câmera dentro, o z-pass (à esquerda) inverte a contagem no \textit{stencil}; o z-fail (à direita) continua correto.}
+\label{fig:zpasszfail}
+\end{figure*}
+\begin{table}[htbp]
+\caption{Volumes de sombra do sol: tempo por quadro (ms)}
+\begin{center}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{rrrrr}
+\toprule
+Caixas & Sem sombra & Z-pass & Z-fail & Triângulos \\
+\midrule
+0 & 6,8 & 7,5 & 7,3 & 0 \\
+100 & 8,1 & 8,6 & 9,9 & 1\,350 \\
+500 & 10,2 & 10,2 & 12,5 & 6\,516 \\
+1\,000 & 7,9 & 11,8 & 15,2 & 12\,762 \\
+2\,000 & 9,3 & 16,2 & 19,9 & 25\,560 \\
+4\,000 & 9,5 & 24,6 & 32,1 & 50\,796 \\
+8\,000 & 12,5 & 37,1 & 56,5 & 102\,510 \\
+\bottomrule
+\end{tabular}
+\label{tab:sombras3d}
+\end{center}
+\end{table}
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=\columnwidth]{figuras/3d_sombras.png}}
+\caption{Tempo de quadro pelo número de caixas que projetam sombra.}
+\label{fig:sombras3d}
+\end{figure}
+À noite, cada lâmpada com sombra exige limpar o \textit{stencil}, desenhar os volumes e redesenhar os pedaços ao alcance dela (Tabela~\ref{tab:luzes3d}, Fig.~\ref{fig:noite}). Na ilha de 96 $\times$ 96 colunas, 4 lâmpadas custam 20,8 ms com z-pass e 28,6 ms com z-fail; com 32 lâmpadas, 115,9 e 169,4 ms. Por isso o jogo usa sombra só nas lâmpadas e no sol, e não na luz que acompanha o jogador.
+\begin{table}[htbp]
+\caption{Lâmpadas com sombra (raio de 10 blocos), ms por quadro}
+\begin{center}
+\begin{tabular}{rrrr}
+\toprule
+Lâmpadas & Sem sombra & Z-pass & Z-fail \\
+\midrule
+0 & 6,1 & 6,1 & 4,8 \\
+1 & 6,5 & 10,0 & 12,2 \\
+2 & 7,9 & 11,5 & 14,8 \\
+4 & 9,5 & 20,8 & 28,6 \\
+8 & 12,1 & 33,1 & 47,6 \\
+16 & 21,0 & 67,4 & 90,6 \\
+32 & 28,2 & 115,9 & 169,4 \\
+\bottomrule
+\end{tabular}
+\label{tab:luzes3d}
+\end{center}
+\end{table}
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=\columnwidth]{figuras/3d_noite.png}}
+\caption{À noite: a lâmpada do alto da torre ilumina o mirante e o cavaleiro, e o poste projeta sombra.}
+\label{fig:noite}
+\end{figure}
+
+\textbf{\textit{Billboards}.} Os \textit{billboards} são refeitos na CPU a cada quadro, porque dependem da direção da câmera, mas vão todos numa chamada de desenho. A Tabela~\ref{tab:billboards} mostra que milhares de personagens cabem num quadro; com 50\,000 \textit{billboards} o quadro leva 71,6 ms. Quando cada um também faz sombra pela sua caixa substituta, o custo passa a ser o dos volumes de sombra, que é o gargalo do modo 3D.
+\begin{table}[htbp]
+\caption{\textit{Billboards}: tempo por quadro (ms)}
+\begin{center}
+\begin{tabular}{rrrr}
+\toprule
+Billboards & Na tela & Sem sombra & Com sombra \\
+\midrule
+100 & 54 & 8,8 & 11,0 \\
+1\,000 & 543 & 9,7 & 16,3 \\
+5\,000 & 2\,692 & 13,3 & 41,8 \\
+10\,000 & 5\,343 & 18,0 & 71,6 \\
+20\,000 & 10\,750 & 28,1 & 120,5 \\
+50\,000 & 27\,169 & 71,6 & 294,3 \\
+\bottomrule
+\end{tabular}
+\label{tab:billboards}
+\end{center}
+\end{table}
+
 \section{Conclusão e Trabalhos Futuros}
-Foi desenvolvida uma engine 2D com os componentes fundamentais de um motor gráfico --- texturas, sprites, transformações, ordem de desenho e pipeline de renderização ---, acrescida de iluminação com sombras por \textit{stencil}, física e um editor visual. A adaptação do \textit{frustum culling} de cenas BIM para 2D mostrou ganho quando a maior parte da cena está fora da tela, e o desenho em lote foi a otimização de maior impacto.
-A principal limitação é o Python, que torna caras a atualização de muitos objetos e as chamadas gráficas. Como trabalhos futuros, propõem-se mover a atualização dos sprites e o cálculo das sombras para a GPU, uma estrutura espacial hierárquica para o \textit{culling}, mapas normais para a iluminação e a exportação de jogos executáveis.
+Foi desenvolvida uma engine com os componentes fundamentais de um motor gráfico --- texturas, sprites, transformações, ordem de desenho e pipeline de renderização ---, acrescida de iluminação com sombras por \textit{stencil}, física e um editor visual. Em 2D, a adaptação do \textit{frustum culling} de cenas BIM mostrou ganho quando a maior parte da cena está fora da tela, e o desenho em lote foi a otimização de maior impacto.
+O modo 3D levou as duas técnicas à forma original. No Eixo 2, o teste das AABBs pelo vértice positivo \cite{assarsson2000}, feito com produtos de matrizes, custa menos de 1 ms para milhares de caixas e reduziu o tempo de quadro do maior mundo testado em 5,4 vezes, deixando o tempo quase independente do tamanho do mundo. No Eixo 7, os volumes de sombra com \textit{stencil} \cite{heidmann1991,everitt2002} produzem sombras exatas, sem serrilhado, de todo o cenário e dos personagens. O z-fail é robusto com a câmera dentro de uma sombra, mas custa mais que o z-pass por causa das tampas; o modo automático usa o z-pass sempre que ele é exato. O jogo de demonstração mostra que cenários 3D com personagens em \textit{billboards}, no estilo de \textit{Fez} e \textit{Xenogears}, rodam em tempo real numa GPU integrada.
+As principais limitações são o Python, que torna caras a atualização de muitos objetos e as chamadas gráficas, e o custo dos volumes de sombra, que cresce com a área preenchida no \textit{stencil} e com o número de luzes. Como trabalhos futuros, propõem-se gerar os volumes de sombra na GPU (com um \textit{geometry shader}), comparar com mapas de sombra \cite{williams1978}, usar uma hierarquia de volumes envolventes \cite{clark1976} e a coerência entre quadros \cite{assarsson2000} no \textit{culling}, levar o modo 3D para o editor e exportar jogos executáveis.
 
 \begin{thebibliography}{00}
 \bibitem{segal2010} M. Segal and K. Akeley, ``The OpenGL Graphics System: A Specification (Version 3.3 Core Profile),'' Khronos Group, 2010.
@@ -182,6 +390,15 @@ A principal limitação é o Python, que torna caras a atualização de muitos o
 \bibitem{heidmann1991} T. Heidmann, ``Real shadows, real time,'' \textit{IRIS Universe}, no. 18, pp. 28--31, 1991.
 \bibitem{teschner2003} M. Teschner, B. Heidelberger, M. Müller, D. Pomeranets and M. Gross, ``Optimized spatial hashing for collision detection of deformable objects,'' in \textit{Proc. Vision, Modeling, and Visualization (VMV)}, 2003, pp. 47--54.
 \bibitem{ericson2005} C. Ericson, \textit{Real-Time Collision Detection}. San Francisco: Morgan Kaufmann, 2005.
+\bibitem{gribb2001} G. Gribb and K. Hartmann, ``Fast extraction of viewing frustum planes from the world-view-projection matrix,'' technical note, 2001.
+\bibitem{greene1994} N. Greene, ``Detecting intersection of a rectangular solid and a convex polyhedron,'' in \textit{Graphics Gems IV}, P. S. Heckbert, Ed. San Diego: Academic Press, 1994, pp. 74--82.
+\bibitem{bilodeau1999} W. Bilodeau and M. Songy, ``Real time shadows,'' in \textit{Creativity 1999}, Creative Labs Sponsored Game Developer Conference, Los Angeles, 1999.
+\bibitem{carmack2000} J. Carmack, ``Carmack on shadow volumes,'' e-mail para M. J. Kilgard, 2000 (correspondência não publicada).
+\bibitem{everitt2002} C. Everitt and M. J. Kilgard, ``Practical and robust stenciled shadow volumes for hardware-accelerated rendering,'' NVIDIA Corporation, 2002. arXiv:cs/0301002.
+\bibitem{williams1978} L. Williams, ``Casting curved shadows on curved surfaces,'' \textit{ACM SIGGRAPH Computer Graphics}, vol. 12, no. 3, pp. 270--274, 1978.
+\bibitem{fez2012} Polytron Corporation, \textit{Fez} [jogo eletrônico], 2012.
+\bibitem{bof4} Capcom, \textit{Breath of Fire IV} [jogo eletrônico], 2000.
+\bibitem{xenogears1998} Square, \textit{Xenogears} [jogo eletrônico], 1998.
 \end{thebibliography}
 
 \end{document}

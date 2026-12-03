@@ -214,7 +214,7 @@ def test_demo_roda_alguns_quadros():
 
 
 @pytest.mark.gpu
-@pytest.mark.parametrize("projeto", ["ProjetoArena", "ProjetoTorres", "ProjetoSorveteria", "ProjetoNavinha",
+@pytest.mark.parametrize("projeto", ["ProjetoArena", "ProjetoTorres", "ProjetoSorveteria", "ProjetoSorveteriaV1", "ProjetoNavinha",
                                      "ProjetoPlataforma"])
 def test_jogos_rodam_alguns_quadros(projeto):
     pytest.importorskip("OpenGL")
@@ -314,8 +314,9 @@ def test_trocar_cena_pelo_arquivo_e_reiniciar(tmp_path):
 
 
 @pytest.mark.gpu
-def test_navinha_jogada_ate_a_vitoria(tmp_path):
-    """Joga a navinha com teclas simuladas: menu → fase → 6 ondas da DSL → chefe → vitória."""
+def test_navinha_setor_1_ate_o_setor_2(tmp_path):
+    """Joga a navinha com teclas simuladas: menu → fase → 7 ondas da DSL → chefe do setor 1 → começa o
+    setor 2 (fundo e nome mudam, a barra do chefe some). A campanha inteira (3 setores) leva ~7 min."""
     pytest.importorskip("OpenGL")
     import os
     import shutil
@@ -360,21 +361,23 @@ def test_navinha_jogada_ate_a_vitoria(tmp_path):
         lado = "right"
         tecla(lado)
         ondas = set()
-        for _ in range(170 * 60):
+        for _ in range(200 * 60):
             quadro()
             j = N.jogador(m.cena)
-            if j.transform.x > 650 and lado == "right":
+            if j.transform.x > 960 and lado == "right":
                 tecla("right", False); lado = "left"; tecla("left")       # noqa: E702
-            elif j.transform.x < 250 and lado == "left":
+            elif j.transform.x < 320 and lado == "left":
                 tecla("left", False); lado = "right"; tecla("right")      # noqa: E702
             j.vidas = max(j.vidas, 2)
             diretor = m.cena.servicos["agentes"].sis.agentes["diretor"]
             ondas |= {a[0] for _, a in diretor.crencas_com("onda", 1)}
-            if N.hud(m.cena).estado == "vitoria":
+            if 8 in ondas:
                 break
         h = N.hud(m.cena)
-        assert h.estado == "vitoria", (sorted(ondas), h.pontos)
-        assert set(range(1, 8)) <= ondas and h.pontos > 5000
+        assert set(range(1, 9)) <= ondas, (sorted(ondas), h.pontos)
+        assert h.setor[0] == 2 and h.vida_chefe is None and h.pontos > 5000
+        fundo = m.cena.encontrar("Fundo").obter("FundoRolante")
+        assert fundo.imagem.endswith("blue.png")
         assert m.erro_atual is None
         m.encerrar()
     finally:
@@ -383,8 +386,9 @@ def test_navinha_jogada_ate_a_vitoria(tmp_path):
 
 
 @pytest.mark.gpu
-def test_sorveteria_do_zero(tmp_path):
-    """Fábrica vazia -> tutorial -> primeiro sorvete; recurso bloqueado e erro comum com mensagem amigável."""
+def test_sorveteria_fases_com_as_solucoes(tmp_path):
+    """A Fábrica de Sorvete nova: cada fase vence com a solução dela (é o que o demo digita),
+    os erros caem na janela e linha certas e a memória da fase 8 é necessária de verdade."""
     pytest.importorskip("OpenGL")
     import os
     import random
@@ -403,123 +407,50 @@ def test_sorveteria_do_zero(tmp_path):
         proj.carregar_scripts()
         assert not proj.erros_scripts, proj.erros_scripts
         motor = Motor(1280, 720, "t", pasta_assets=raiz, editor=False, visivel=False, vsync=False)
-        cena = Cena("Principal")
+        cena = Cena("Loja")
         cena.carregar(proj.cena_inicial)
         motor.carregar_cena(cena)
+        motor.passo(1 / 60)
+        ui, loja = cena.servicos["interface"], cena.servicos["loja"]
+        assert ui.tela == "inicio"
 
-        def rodar(seg):
-            for _ in range(int(seg * 60)):
+        def rodar_ate_acabar(limite=600):
+            while loja.estado == "jogando" and loja.tempo < limite:
                 motor.entrada.novo_quadro()
+                motor.escala_tempo = 4.0
                 motor.passo(1 / 60)
                 motor.quadro += 1
 
-        rodar(0.1)
-        fab, painel, tut = (cena.servicos[k] for k in ("sorveteria", "painel", "tutorial"))
-        assert painel.tela == "inicio" and len(fab.robos()) == 1 and not fab.tem_estacao("maquina")
-        painel._comecar()
-        jan = painel.codigos()[0]
+        # erro de sintaxe: aparece na janela e na linha certas, e nada começa a rodar
+        ui.abrir_fase(6)
+        assert ui.abas == ["robo1", "robo2"] and loja.estado == "pronta"
+        ui.editores["robo1"].definir_texto(ui.loja.fase["solucao"]["robo1"])
+        ui.editores["robo2"].definir_texto("+recado(pronto) <- pegar_da_bancada\n    entregar.")
+        assert not ui.executar()
+        assert ui.aba == "robo2" and ui.erros["robo2"][0][0] == 2 and not ui.erros["robo1"]
+        assert loja.estado == "pronta"
+        # autocompletar: "peg" sugere os comandos de pegar
+        ed = ui.editores["robo1"]
+        assert any(s[1] == "pegar_casquinha" for s in ui._sugestoes("peg", ed))
 
-        def executar(texto):
-            jan.editor.definir_texto(texto)
-            return painel.executar(jan)
+        for i in (0, 2, 4, 6, 7, 8):
+            ui.abrir_fase(i)
+            ui.mostrar_solucao()
+            assert ui.executar(), (i, ui.erros)
+            rodar_ate_acabar()
+            assert loja.estado == "vitoria", (i, loja.estado, loja.tempo, list(loja.log)[-5:])
+            assert loja.estrelas >= 1
+        assert len(loja.robos()) >= 4 and loja.progresso.get("zerou")
 
-        # erros comuns viram mensagens de iniciante
-        assert not executar("+!comecar <- pegar_casquinha, dancar.")
-        assert "';'" in jan.erros[0][1]
-        assert not executar("+!comecar <- pegar_casqinha.")
-        assert "pegar_casquinha" in jan.erros[0][2]
-        assert not executar("+!comecar : livre <- dancar.")
-        assert "Sentidos" in jan.erros[0][1]
-        # autocompletar: digitar "peg" sugere pegar_casquinha
-        jan.editor.definir_texto("+!comecar <- ")
-        jan.editor.lin, jan.editor.col = 0, len(jan.editor.linhas[0])
-        jan.editor.fonte_sugestoes = painel._sugestoes
-        jan.editor.focado = True
-        for c in "peg":
-            jan.editor._inserir(c)
-        jan.editor._atualizar_sugestoes()
-        assert jan.editor.sugestoes and jan.editor.sugestoes[0][0] == "pegar_casquinha("
-        jan.editor._aceitar_sugestao()
-        assert jan.editor.texto.startswith("+!comecar <- pegar_casquinha")
-        # tutorial lento: a máquina e os clientes só aparecem depois de vários passos
-        from Tutorial import PASSOS
-        tut.avancar()
-        motor.escala_tempo = 2
-        for n in range(1, 16):
-            if n == 11:                  # a máquina só chega ao entrar no passo 12
-                assert not fab.tem_estacao("maquina")
-            if n == 13:                  # o balcão e os clientes só no passo 14
-                assert not fab.tem_estacao("balcao") and not fab.clientes
-            if n == 3:                   # o que o robô fez continua valendo: ainda segura a casquinha
-                assert fab.robos()[0].obter("Robo").item is not None
-            codigo = PASSOS[n]["codigo"]
-            assert executar(codigo), (n, jan.erros)
-            for _ in range(180):
-                if tut.passo > n:
-                    break
-                rodar(0.5)
-            assert tut.passo > n, f"o passo {n} ({PASSOS[n]['titulo']}) não avançou"
-        assert fab.tem_estacao("maquina") and fab.tem_estacao("balcao") and fab.vendidos >= 4
-        # missões: escolher o sabor pelo pedido e dividir o trabalho entre dois robôs
-        from Janelas import JanelaCodigo
-        from Tutorial import MISSOES
-        for chave in ("sentidos", "variaveis", "tipo_chocolate"):
-            fab.dinheiro += 500
-            assert fab.comprar(chave)[0], chave
-        painel.tela = None
-        rodar(0.5)                                       # o passo "A Árvore" vê Sentidos comprado
-        assert tut.passo == len(PASSOS) - 1
-        tut.avancar()                                    # "Pronto, a fábrica é sua!"
-
-        def fazer_missao(chave):
-            """Joga a missão com o código que ela mesma sugere (cada passo tem que avançar)."""
-            assert tut.em_missao and tut.missoes[0][0] == chave, tut.missoes
-            for k, p in enumerate(MISSOES[chave]):
-                if p["cond"] is None:
-                    tut.avancar()                        # passo só de explicação (botão)
-                    continue
-                assert executar(p["codigo"]), (chave, k, jan.erros)
-                for _ in range(240):
-                    if not tut.missoes or tut.missoes[0][0] != chave or tut.missoes[0][1] > k:
-                        break
-                    rodar(0.5)
-                else:
-                    raise AssertionError(f"missão {chave} passo {k} não avançou")
-
-        # as compras de linguagem também ensinam: cada uma abre uma missão com um programa para testar
-        fazer_missao("sentidos")
-        fazer_missao("variaveis")
-        assert tut.em_missao and tut.missoes[0][0] == "tipo_chocolate"
-        assert executar(MISSOES["tipo_chocolate"][0]["codigo"]), jan.erros
-        for _ in range(240):
-            if tut.missoes and tut.missoes[0][1] > 0:
-                break
-            rodar(0.5)
-        assert fab.vendas_tipo.get("chocolate", 0) >= 1
-        tut.avancar()                                    # "Sabor certo!"
-        for chave in ("operadores", "memoria", "relogio"):
-            fab.dinheiro += 500
-            assert fab.comprar(chave)[0], chave
-            painel.tela = None
-            fazer_missao(chave)
-        assert not tut.missoes and {"sentidos", "variaveis", "operadores", "memoria", "relogio"} <= tut.feitas
-        fab.dinheiro += 500
-        assert fab.comprar("robos")[0] and len(fab.robos()) == 2
-        painel.tela = None
-        rodar(0.5)
-        painel.nova_janela()
-        j2 = painel.codigos()[-1]
-        assert j2.alvo == "robo2"
-        rodar(0.5)
-        atender, montar = MISSOES["robos"][1]["codigo"].split("// janela do robo2 (monta)")
-        jan.editor.definir_texto(atender)
-        j2.editor.definir_texto(montar)
-        assert painel.executar(jan) and painel.executar(j2), (jan.erros, j2.erros)
-        for _ in range(240):
-            if fab.vendas_robo.get("robo2", 0) >= 1 and fab.pedidos_passados >= 1:
-                break
-            rodar(0.5)
-        assert fab.pedidos_passados >= 1 and fab.vendas_robo.get("robo2", 0) >= 1
+        # fase 8 sem memória: a máquina entope e as vendas voltam a zero
+        from Fases import FASES
+        ui.abrir_fase(7)
+        for alvo, ed in ui.editores.items():
+            ed.definir_texto(FASES[4]["solucao"][alvo])
+        assert ui.executar()
+        rodar_ate_acabar(limite=90)
+        assert loja.estado == "jogando" and loja.vendas < 8
+        assert any("entupiu" in l for l, _ in loja.log)
         assert (raiz / "Saves/progresso.json").exists()
         motor.encerrar()
     finally:

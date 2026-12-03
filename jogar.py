@@ -5,6 +5,7 @@
     python jogar.py torres     # direto no Tower Defense
     python jogar.py exemplo    # direto no projeto de exemplo
     python jogar.py navinha    # direto na navinha
+    python jogar.py rpg        # direto no RPG 3D (Cristais de Aurel)
 
 Cada jogo é um projeto do editor (pasta Projeto*): para ver/alterar, use  python editor.py
 """
@@ -20,14 +21,18 @@ PROJETOS = {
               "Assets/Sprites/Personagens/jogador.png"),
     "torres": ("ProjetoTorres", "Defesa da Base", "tower defense estilo Bloons",
                "Assets/Sprites/Torres/torreta_missil.png"),
-    "sorveteria": ("ProjetoSorveteria", "Fábrica de Sorvete", "programe os robôs em AgentDSL",
+    "sorveteria": ("ProjetoSorveteria", "Fábrica de Sorvete v2", "9 fases que ensinam a AgentDSL",
                    "Assets/Sprites/Itens/sorvete_misto.png"),
+    "sorveteria1": ("ProjetoSorveteriaV1", "Fábrica de Sorvete v1", "versão original (tutorial e árvore)",
+                    "Assets/Sprites/Itens/sorvete_chocolate.png"),
     "navinha": ("ProjetoNavinha", "Navinha", "shoot 'em up com IA na DSL",
                 "Assets/Sprites/Naves/playerShip1_blue.png"),
     "plataforma": ("ProjetoPlataforma", "Pulo Verde", "plataforma estilo Mario",
                    "Assets/Sprites/Personagem/character_green_idle.png"),
     "exemplo": ("ProjetoExemplo", "Coletor de Moedas", "projeto de exemplo (scripts + DSL)",
                 "Assets/Sprites/Personagens/jogador.png"),
+    "rpg": ("ProjetoRPG", "Cristais de Aurel", "RPG em 3D com batalhas por turnos",
+            "Assets/Sprites/icone.png"),
 }
 
 
@@ -50,7 +55,7 @@ def menu():
             ui.texto(cx, 148, "escolha um jogo (cada um é um projeto que também abre no editor)", 17,
                      ancora="center", cor=(200, 200, 210))
             n = len(PROJETOS)
-            por_linha = 3
+            por_linha = 4                     # 7 jogos: duas linhas de cartões
             for i, (chave, (pasta, titulo, sub, img)) in enumerate(PROJETOS.items()):
                 k = min(por_linha, n - (i // por_linha) * por_linha)        # cartões nesta linha
                 r = (cx - (k * 308 - 8) // 2 + (i % por_linha) * 308, 185 + (i // por_linha) * 250, 300, 235)

@@ -1,0 +1,2 @@
+// Fase 9: A franquia (janela Gerente)
++dinheiro(D) : preco(robo, P) & robos(N) & N < 4 & D >= P <- comprar(robo).

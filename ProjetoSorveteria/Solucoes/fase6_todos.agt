@@ -1,0 +1,7 @@
+// Fase 6: Dois robôs (janela Todos os robôs)
++!produzir <- perguntar_pedido; !montar; !cobrir; entregar; !produzir.
+-!produzir <- jogar_fora; !produzir.
++!montar : pedido_sabor(S) <- pegar_casquinha; adicionar_sorvete(S).
+-!montar <- jogar_fora; !montar.
++!cobrir : pedido_cobertura(C) <- adicionar_cobertura(C).
++!cobrir : nao pedido_cobertura(_) <- verdadeiro.

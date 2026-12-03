@@ -1,9 +1,10 @@
 // IA da navinha em AgentDSL.
 // Cada inimigo que nasce é uma instância de um modelo (o corpo vem do prefab de mesmo nome em
-// Assets/Prefabs). O agente único "diretor" decide as ondas.
+// Assets/Prefabs). O agente único "diretor" decide as ondas dos três setores.
 // Ações da navinha (AcoesNave.py): atirar, mirar, leque, anel, ir_para, descer_ate, investir,
 // inverter_x, quicar, cair, espalhar, explodir, soltar_item, invocar_em, formacao, avisar, tocar,
-// mostrar_vida, vitoria.  Percepções: atingido(D), chegou, jogador_lado(L), inimigos(N).
+// mostrar_vida, vitoria, seguir_x, serpentear, setor, concluir_setor.
+// Percepções: atingido(D), chegou, jogador_lado(L), inimigos(N), setor_concluido(N).
 
 // ---------------------------------------------------------------------------------------------
 // Base de todos os inimigos: vida, pontos e o que acontece quando leva tiro.
@@ -16,11 +17,13 @@ modelo inimigo {
     +atingido(_D) : item(C)        <- soltar_item(C); explodir.
 }
 
+// ------------------------------- SETOR 1: CINTURÃO DE ASTEROIDES ------------------------------
+
 // Batedor: desce em zigue-zague, começando para o lado onde está o jogador.
 modelo batedor : inimigo {
     nasceu.
-    +nasceu : jogador_lado(esquerda) <- velocidade(-120, -150); temporizador(0.7, virar).
-    +nasceu                         <- velocidade(120, -150); temporizador(0.7, virar).
+    +nasceu : jogador_lado(esquerda) <- velocidade(-140, -150); temporizador(0.7, virar).
+    +nasceu                         <- velocidade(140, -150); temporizador(0.7, virar).
     +virar <- -virar; inverter_x; temporizador(1.4, virar).
 }
 
@@ -31,7 +34,7 @@ modelo atirador : inimigo {
     item(20).
     rajadas(0).
     nasceu.
-    +nasceu  <- descer_ate(430, 170).
+    +nasceu  <- descer_ate(520, 170).
     +chegou  <- temporizador(0.4, atirar).
     +atirar : rajadas(N) & N < 4 <- -atirar; -+rajadas(N + 1); leque(3, 36, 230); temporizador(1.1, atirar).
     +atirar <- -atirar; velocidade(0, 120).
@@ -43,7 +46,7 @@ modelo kamikaze : inimigo {
     pontos(150).
     nasceu.
     +nasceu <- velocidade(0, -80); temporizador(1.0, mergulhar).
-    +mergulhar <- -mergulhar; cor(1, 0.55, 0.55); investir(400).
+    +mergulhar <- -mergulhar; cor(1, 0.55, 0.55); investir(420).
 }
 
 // Meteoro: cai girando; quando é destruído, quebra em duas pedrinhas.
@@ -63,7 +66,7 @@ modelo pedrinha : inimigo {
     +nasceu <- girar(180); espalhar(150).
 }
 
-// Chefe: três fases. Muda de ataque conforme a vida cai.
+// Chefe do setor 1: três fases. Muda de ataque conforme a vida cai.
 modelo chefe : inimigo {
     vida(90).
     total(90).
@@ -71,43 +74,198 @@ modelo chefe : inimigo {
     fase(1).
     nasceu.
 
-    +nasceu <- ir_para(450, 470, 70); mostrar_vida(90, 90).
-    +chegou <- velocidade(90, 0); quicar; temporizador(0.8, ataque).
+    +nasceu <- ir_para(640, 570, 70); mostrar_vida(90, 90).
+    +chegou <- velocidade(110, 0); quicar; temporizador(0.8, ataque).
 
     +ataque : fase(1) <- -ataque; leque(5, 70, 210); temporizador(1.3, ataque).
     +ataque : fase(2) <- -ataque; anel(14, 170); temporizador(0.9, ataque).
     +ataque : fase(3) <- -ataque; anel(10, 220); mirar(320); temporizador(0.5, ataque).
 
     +atingido(D) : vida(V) & total(T) & V > D <- -+vida(V - D); piscar; mostrar_vida(V - D, T).
-    +atingido(_D) <- mostrar_vida(0, 90); explodir; vitoria.
+    +atingido(_D) <- mostrar_vida(0, 90); soltar_item(100); explodir; concluir_setor(1).
 
     +vida(V) : fase(1) & V < 60 <- -+fase(2); avisar("O chefe ficou bravo!"); invocar_serie(batedor, 4, 0.5).
     +vida(V) : fase(2) & V < 25 <- -+fase(3); avisar("Fúria!"); cor(1, 0.6, 0.6).
 }
 
+// ------------------------------------- SETOR 2: NEBULOSA ---------------------------------------
+
+// Drone do enxame: desce fazendo curvas, em grupo.
+modelo drone : inimigo {
+    pontos(80).
+    item(3).
+    nasceu.
+    +nasceu <- serpentear(150, 90).
+}
+
+// Caçador: desce, passa a acompanhar o jogador de lado e atira mirando nele.
+modelo cacador : inimigo {
+    vida(5).
+    pontos(400).
+    item(22).
+    tiros(0).
+    nasceu.
+    +nasceu <- descer_ate(560, 190).
+    +chegou <- seguir_x(170); temporizador(0.7, atirar).
+    +atirar : tiros(N) & N < 6 <- -atirar; -+tiros(N + 1); mirar(330); temporizador(0.9, atirar).
+    +atirar <- -atirar; seguir_x(0); velocidade(0, 160).
+}
+
+// Minador: atravessa a tela de lado a lado soltando minas.
+modelo minador : inimigo {
+    vida(6).
+    pontos(350).
+    item(18).
+    minas(0).
+    nasceu.
+    +nasceu <- descer_ate(600, 150).
+    +chegou <- velocidade(150, 0); quicar; temporizador(1.0, minar).
+    +minar : minas(N) & N < 5 <- -minar; -+minas(N + 1); invocar_aqui(mina, 1); temporizador(1.3, minar).
+    +minar <- -minar; velocidade(0, 140).
+}
+
+// Mina: cai devagar e, depois de um tempo, estoura num anel de tiros.
+modelo mina : inimigo {
+    vida(2).
+    pontos(50).
+    item(0).
+    nasceu.
+    +nasceu <- cair(55); girar(90); temporizador(2.6, estourar).
+    +estourar <- -estourar; anel(8, 170); explodir.
+}
+
+// Chefe do setor 2, a Nave-mãe: solta enxames, minas e varre a tela com leques.
+modelo mae : inimigo {
+    vida(150).
+    total(150).
+    pontos(9000).
+    fase(1).
+    nasceu.
+
+    +nasceu <- ir_para(640, 560, 60); mostrar_vida(150, 150).
+    +chegou <- velocidade(80, 0); quicar; temporizador(1.0, ataque); temporizador(4, chamar).
+
+    +ataque : fase(1) <- -ataque; leque(7, 90, 200); temporizador(1.4, ataque).
+    +ataque : fase(2) <- -ataque; leque(9, 120, 230); invocar_aqui(mina, 1); temporizador(1.2, ataque).
+    +ataque : fase(3) <- -ataque; anel(16, 190); mirar(340); temporizador(0.7, ataque).
+    +chamar : fase(F) <- -chamar; invocar_serie(drone, 3 + F, 0.35); temporizador(6, chamar).
+
+    +atingido(D) : vida(V) & total(T) & V > D <- -+vida(V - D); piscar; mostrar_vida(V - D, T).
+    +atingido(_D) <- mostrar_vida(0, 150); soltar_item(100); explodir; concluir_setor(2).
+
+    +vida(V) : fase(1) & V < 100 <- -+fase(2); avisar("A Nave-mãe abriu as comportas!").
+    +vida(V) : fase(2) & V < 45  <- -+fase(3); avisar("Último esforço!"); cor(1, 0.6, 0.6).
+}
+
+// ------------------------------------- SETOR 3: FORTALEZA --------------------------------------
+
+// Escudeiro: aguenta muito, desce devagar e atira em leque largo.
+modelo escudeiro : inimigo {
+    vida(14).
+    pontos(600).
+    item(30).
+    nasceu.
+    +nasceu <- velocidade(0, -55); temporizador(1.5, atirar).
+    +atirar <- -atirar; leque(5, 80, 190); temporizador(1.8, atirar).
+}
+
+// Torreta: para numa posição e gira tiros em espiral até ser destruída.
+modelo torreta : inimigo {
+    vida(10).
+    pontos(500).
+    item(25).
+    nasceu.
+    +nasceu <- descer_ate(540, 140).
+    +chegou <- girar(60); temporizador(0.6, girar_tiro).
+    +girar_tiro <- -girar_tiro; anel(6, 160); temporizador(0.8, girar_tiro).
+}
+
+// Meteoro cinza: maior e mais duro, quebra em três.
+modelo meteoro_cinza : inimigo {
+    vida(7).
+    pontos(120).
+    item(4).
+    nasceu.
+    +nasceu <- girar(-40); cair(85).
+    +atingido(D) : vida(V) & V <= D <- invocar_aqui(pedrinha, 3); explodir.
+}
+
+// Chefe final, o Imperador: quatro fases, chama reforços e cobre a tela de tiros.
+modelo imperador : inimigo {
+    vida(240).
+    total(240).
+    pontos(20000).
+    fase(1).
+    nasceu.
+
+    +nasceu <- ir_para(640, 560, 55); mostrar_vida(240, 240).
+    +chegou <- velocidade(70, 0); quicar; temporizador(1.0, ataque).
+
+    +ataque : fase(1) <- -ataque; leque(7, 80, 220); mirar(300); temporizador(1.2, ataque).
+    +ataque : fase(2) <- -ataque; anel(18, 180); temporizador(1.0, ataque).
+    +ataque : fase(3) <- -ataque; anel(12, 210); leque(5, 60, 280); temporizador(0.8, ataque).
+    +ataque : fase(4) <- -ataque; anel(20, 230); mirar(360); temporizador(0.55, ataque).
+
+    +atingido(D) : vida(V) & total(T) & V > D <- -+vida(V - D); piscar; mostrar_vida(V - D, T).
+    +atingido(_D) <- mostrar_vida(0, 240); explodir; vitoria.
+
+    +vida(V) : fase(1) & V < 180 <- -+fase(2); avisar("O Imperador se irritou"); invocar_serie(torreta, 2, 0.8).
+    +vida(V) : fase(2) & V < 110 <- -+fase(3); avisar("Escudeiros, à frente!"); invocar_serie(escudeiro, 3, 0.8).
+    +vida(V) : fase(3) & V < 50  <- -+fase(4); avisar("FÚRIA IMPERIAL!"); cor(1, 0.5, 0.5).
+}
+
 // ---------------------------------------------------------------------------------------------
 // O diretor: uma onda depois da outra. Cada onda solta os inimigos e, passado o tempo dela,
-// fica "esperando" a tela esvaziar para chamar a próxima.
+// fica "esperando" a tela esvaziar para chamar a próxima. A onda do chefe não espera: a próxima
+// só vem quando o chefe cai (percepção setor_concluido(N)).
 agente diretor {
     onda(0).
     comecou.
 
-    +comecou <- avisar("Prepare-se!"); temporizador(2.5, proxima).
+    +comecou <- setor(1); avisar("Setor 1: Cinturão de Asteroides"); temporizador(2.5, proxima).
 
     +proxima : onda(N) <- -proxima; -+onda(N + 1).
     // as duas ordens possíveis: a tela esvaziou depois do tempo, ou já estava vazia
     +inimigos(0) : esperando <- -esperando; temporizador(1.2, proxima).
     +esperando : inimigos(0)  <- -esperando; temporizador(1.2, proxima).
 
-    +onda(1) <- avisar("Onda 1"); invocar_serie(batedor, 6, 0.6); temporizador(4, esperando).
-    +onda(2) <- avisar("Onda 2"); formacao(atirador, 3, 660); temporizador(2, esperando).
-    +onda(3) <- avisar("Chuva de meteoros"); invocar_serie(meteoro, 6, 0.9); invocar_serie(batedor, 4, 1.2);
+    // --- setor 1 ---
+    +onda(1) <- avisar("Onda 1"); invocar_serie(batedor, 8, 0.5); temporizador(4, esperando).
+    +onda(2) <- avisar("Onda 2"); formacao(atirador, 4, 790); temporizador(2, esperando).
+    +onda(3) <- avisar("Chuva de meteoros"); invocar_serie(meteoro, 8, 0.8); invocar_serie(batedor, 5, 1.1);
                 temporizador(6, esperando).
-    +onda(4) <- avisar("Kamikazes!"); invocar_serie(kamikaze, 7, 0.7); temporizador(5, esperando).
-    +onda(5) <- avisar("Onda 5"); formacao(atirador, 2, 660); invocar_serie(batedor, 8, 0.4);
+    +onda(4) <- avisar("Kamikazes!"); invocar_serie(kamikaze, 9, 0.6); temporizador(5, esperando).
+    +onda(5) <- avisar("Onda 5"); formacao(atirador, 3, 790); invocar_serie(batedor, 10, 0.4);
                 temporizador(4, esperando).
-    +onda(6) <- avisar("Tudo junto"); invocar_serie(kamikaze, 5, 1.0); invocar_serie(meteoro, 4, 1.3);
-                formacao(atirador, 4, 680); temporizador(6, esperando).
+    +onda(6) <- avisar("Tudo junto"); invocar_serie(kamikaze, 6, 1.0); invocar_serie(meteoro, 5, 1.2);
+                formacao(atirador, 5, 800); temporizador(6, esperando).
     +onda(7) <- avisar("Cuidado: o chefe!"); tocar(alerta); temporizador(2.5, chefe_vem).
-    +chefe_vem <- -chefe_vem; invocar_em(chefe, 450, 720).
+    +chefe_vem <- -chefe_vem; invocar_em(chefe, 640, 840).
+
+    // --- setor 2 ---
+    +setor_concluido(1) <- setor(2); avisar("Setor 2: Nebulosa"); temporizador(4, proxima).
+    +onda(8)  <- avisar("Enxame!"); invocar_serie(drone, 10, 0.3); temporizador(4, esperando).
+    +onda(9)  <- avisar("Caçadores"); invocar_serie(cacador, 3, 1.5); invocar_serie(drone, 6, 0.5);
+                 temporizador(5, esperando).
+    +onda(10) <- avisar("Campo minado"); invocar_serie(minador, 2, 2.5); invocar_serie(batedor, 6, 0.8);
+                 temporizador(6, esperando).
+    +onda(11) <- avisar("Enxame duplo"); invocar_serie(drone, 16, 0.22); formacao(atirador, 4, 790);
+                 temporizador(5, esperando).
+    +onda(12) <- avisar("Caça e minas"); invocar_serie(cacador, 4, 1.4); invocar_serie(minador, 2, 3);
+                 invocar_serie(kamikaze, 5, 1.0); temporizador(7, esperando).
+    +onda(13) <- avisar("Cuidado: a Nave-mãe!"); tocar(alerta); temporizador(2.5, mae_vem).
+    +mae_vem <- -mae_vem; invocar_em(mae, 640, 840).
+
+    // --- setor 3 ---
+    +setor_concluido(2) <- setor(3); avisar("Setor 3: Fortaleza"); temporizador(4, proxima).
+    +onda(14) <- avisar("Torretas"); invocar_serie(torreta, 3, 1.6); invocar_serie(batedor, 8, 0.5);
+                 temporizador(5, esperando).
+    +onda(15) <- avisar("Escudeiros"); invocar_serie(escudeiro, 4, 1.2); invocar_serie(drone, 8, 0.4);
+                 temporizador(6, esperando).
+    +onda(16) <- avisar("Tempestade de rochas"); invocar_serie(meteoro_cinza, 8, 0.8);
+                 invocar_serie(meteoro, 6, 0.9); temporizador(7, esperando).
+    +onda(17) <- avisar("Todos contra você"); invocar_serie(cacador, 3, 1.5); invocar_serie(escudeiro, 2, 2);
+                 invocar_serie(minador, 2, 2.5); invocar_serie(kamikaze, 8, 0.7); temporizador(8, esperando).
+    +onda(18) <- avisar("O IMPERADOR CHEGOU!"); tocar(alerta); temporizador(3, imperador_vem).
+    +imperador_vem <- -imperador_vem; invocar_em(imperador, 640, 840).
 }

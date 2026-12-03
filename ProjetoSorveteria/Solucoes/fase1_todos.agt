@@ -1,0 +1,2 @@
+// Fase 1: O primeiro sorvete (janela Todos os robôs)
++!comecar <- perguntar_pedido; pegar_casquinha; adicionar_sorvete(creme); entregar.

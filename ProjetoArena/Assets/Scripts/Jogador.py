@@ -38,8 +38,11 @@ class Jogador(Componente):
     def ferir(self, dano):
         if self.invencivel > 0 or self.vida <= 0:
             return
+        gerente = self.cena.servicos.get("gerente")
+        if gerente is not None:
+            dano *= gerente.forca_inimigos          # a horda bate mais forte com o tempo
         self.vida -= dano
-        self.invencivel = 0.25
+        self.invencivel = 0.4          # um respiro depois de cada golpe (cercado não morre num instante)
         if self.piscar:
             self.piscar.disparar()
 
@@ -49,5 +52,6 @@ class Jogador(Componente):
         while self.xp >= self.xp_proximo:
             self.xp -= self.xp_proximo
             self.nivel += 1
-            self.xp_proximo = int(5 + self.nivel * 4.5)
+            # cada nível pede mais que o anterior: as armas chegam ao máximo perto do fim, não no meio
+            self.xp_proximo = int(5 + 4.5 * self.nivel + 0.3 * self.nivel ** 2)
             gerente.subir_nivel()

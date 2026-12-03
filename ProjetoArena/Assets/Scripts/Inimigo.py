@@ -33,6 +33,9 @@ class Inimigo(Componente):
         self._contado = g is not None
 
     def receber_dano(self, d):
+        g = self.cena.servicos.get("gerente") if self.cena else None
+        if g is not None:
+            d /= g.resistencia_inimigos           # com o tempo os monstros aguentam mais
         self.dano_acumulado += d      # vários golpes no mesmo quadro viram um único evento
 
     def atualizar(self, dt):

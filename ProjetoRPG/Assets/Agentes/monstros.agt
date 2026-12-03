@@ -1,0 +1,139 @@
+// =====================================================================
+//  CRISTAIS DE AUREL — o que cada monstro faz na batalha (AgentDSL)
+//
+//  O jogo LÊ as crenças iniciais de cada modelo para montar o monstro:
+//    nome("..."), stats(Vida, Ataque, Defesa, Magia, Agilidade),
+//    premio(Experiencia, Ouro), imagem(N) (tile do tilemap), tamanho(S)
+//
+//  Percepções (o jogo atualiza antes de cada turno do monstro):
+//    meu_turno        é a vez deste monstro (pulso: entra e sai)
+//    vida(P)          vida atual em porcentagem (0 a 100)
+//    rodada(R)        número da rodada da batalha (1, 2, 3...)
+//    aliados(N)       quantos monstros estão de pé (contando ele)
+//    heroi_fraco      algum herói está com menos de 35% de vida
+//
+//  Ações (o jogo executa e anima):
+//    atacar(Alvo)              Alvo: aleatorio, fraco (menos vida) ou forte
+//    golpe(Poder, Alvo)        ataque físico multiplicado por Poder
+//    magia(Elemento, Poder, Alvo)   Elemento: fogo, gelo, sombra, veneno; Alvo pode ser todos
+//    curar(P)                  recupera P% da própria vida
+//    curar_aliados(P)          recupera P% da vida de todos os monstros
+//    defender                  leva metade do dano até o próximo turno
+//    fortalecer(F)             multiplica o próprio ataque por F
+//    chamar(Modelo, N)         chama N monstros (até 4 na batalha)
+//    fugir                     foge da batalha (não dá prêmio)
+//    dizer("...")              mostra uma fala na tela
+//
+//  Planos são tentados de cima para baixo; o primeiro cujo contexto vale é o
+//  executado. Um modelo filho herda os planos do pai (os dele vêm antes).
+// =====================================================================
+
+modelo monstro {
+    nome("Monstro").
+    stats(20, 6, 2, 2, 5).
+    premio(5, 4).
+    imagem(108).
+    tamanho(1.0).
+    +meu_turno <- atacar(aleatorio).
+}
+
+// ---------------------------- perto da vila ----------------------------
+
+modelo lodo : monstro {
+    nome("Lodo").
+    stats(24, 7, 1, 2, 3).
+    premio(5, 4).
+    imagem(108).
+    // a cada 3 rodadas espirra gosma em todo mundo
+    +meu_turno : rodada(R) & R % 3 == 0 <- dizer("O Lodo espirra gosma!"); magia(veneno, 0.7, todos).
+}
+
+modelo morcego : monstro {
+    nome("Morcego").
+    stats(16, 6, 0, 1, 12).
+    premio(4, 3).
+    imagem(120).
+    tamanho(0.8).
+    // sempre mira em quem está mais machucado
+    +meu_turno <- atacar(fraco).
+}
+
+modelo rato : monstro {
+    nome("Ratazana").
+    stats(18, 8, 1, 0, 8).
+    premio(5, 6).
+    imagem(123).
+    tamanho(0.85).
+    +meu_turno : vida(P) & P < 35 <- dizer("A Ratazana sai correndo!"); fugir.
+}
+
+// ---------------------------- floresta e campos ----------------------------
+
+modelo aranha : monstro {
+    nome("Aranha").
+    stats(34, 10, 3, 6, 9).
+    premio(10, 8).
+    imagem(122).
+    +meu_turno : heroi_fraco <- dizer("A Aranha cerca a presa..."); golpe(1.4, fraco).
+    +meu_turno : rodada(R) & R % 2 == 1 <- magia(veneno, 1.0, aleatorio).
+}
+
+modelo fantasma : monstro {
+    nome("Fantasma").
+    stats(30, 4, 6, 11, 7).
+    premio(12, 10).
+    imagem(121).
+    +meu_turno : vida(P) & P < 50 & nao se_curou <- +se_curou; dizer("O Fantasma suga a energia do ar."); curar(40).
+    +meu_turno <- magia(sombra, 1.2, aleatorio).
+}
+
+modelo diabrete : monstro {
+    nome("Diabrete").
+    stats(28, 8, 3, 9, 10).
+    premio(11, 12).
+    imagem(110).
+    tamanho(0.9).
+    // sozinho, pede ajuda (uma vez só)
+    +meu_turno : aliados(N) & N == 1 & nao chamou <- +chamou; dizer("O Diabrete assobia!"); chamar(diabrete, 1).
+    +meu_turno <- magia(fogo, 1.0, aleatorio).
+}
+
+// ---------------------------- longe da vila ----------------------------
+
+modelo ciclope : monstro {
+    nome("Ciclope").
+    stats(70, 15, 5, 2, 4).
+    premio(25, 20).
+    imagem(109).
+    tamanho(1.4).
+    // carrega um turno e desce o porrete no outro
+    +meu_turno : carregando <- -carregando; dizer("O Ciclope desce o porrete!"); golpe(2.2, aleatorio).
+    +meu_turno : rodada(R) & R % 2 == 0 <- +carregando; dizer("O Ciclope levanta o porrete..."); defender.
+}
+
+modelo armadura : monstro {
+    nome("Armadura Viva").
+    stats(55, 12, 12, 4, 5).
+    premio(22, 25).
+    imagem(124).
+    tamanho(1.1).
+    +meu_turno : vida(P) & P < 40 & rodada(R) & R % 2 == 0 <- dizer("A Armadura se fecha."); defender.
+    +meu_turno : heroi_fraco <- golpe(1.3, fraco).
+}
+
+// ---------------------------- o chefe ----------------------------
+
+modelo capitao : monstro {
+    nome("Capitão Chifrudo").
+    stats(260, 16, 7, 13, 8).
+    premio(120, 200).
+    imagem(87).
+    tamanho(2.2).
+    // fase 2: abaixo da metade da vida fica furioso uma vez e chama reforços
+    +meu_turno : vida(P) & P <= 50 & nao furioso <- +furioso; dizer("Capitão: CHEGA! Diabretes, comigo!");
+        fortalecer(1.4); chamar(diabrete, 2).
+    +meu_turno : vida(P) & P < 30 & nao bebeu <- +bebeu; dizer("O Capitão bebe uma poção."); curar(20).
+    +meu_turno : furioso & heroi_fraco <- dizer("Capitão: Você é o primeiro!"); golpe(1.5, fraco).
+    +meu_turno : furioso & rodada(R) & R % 2 == 0 <- magia(fogo, 1.3, todos).
+    +meu_turno : rodada(R) & R % 3 == 0 <- dizer("O Capitão gira o machado!"); golpe(1.0, todos).
+}

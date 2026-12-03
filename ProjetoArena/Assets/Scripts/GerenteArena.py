@@ -124,6 +124,17 @@ class GerenteArena(Componente):
             self.escolhas = None
             self.motor.pausado = False
 
+    # --- a horda fica mais forte com o tempo -------------------------------------------------
+    @property
+    def resistencia_inimigos(self):
+        """Divide o dano que os monstros levam: 1 no começo, 1,8 no minuto 10."""
+        return 1.0 + 0.08 * self.tempo / 60
+
+    @property
+    def forca_inimigos(self):
+        """Multiplica o dano que os monstros causam: 1 no começo, 1,6 no minuto 10."""
+        return 1.0 + 0.06 * self.tempo / 60
+
     def vencer(self):
         if not self.fim:
             self.fim = "vitoria"
@@ -138,7 +149,8 @@ class GerenteArena(Componente):
         m, s = divmod(int(self.tempo), 60)
         ui.texto(W / 2, 22, f"{m:02d}:{s:02d}", 26, ancora="midtop", negrito=True)
         ui.texto(10, 20, f"Abates: {self.abates}", 18)
-        ui.texto(10, 42, f"Inimigos: {self.inimigos_vivos}  ·  FPS {self.motor.fps_medio:.0f}", 14,
+        ui.texto(10, 42, f"Inimigos: {self.inimigos_vivos}  ·  Horda +{(self.forca_inimigos - 1) * 100:.0f}%"
+                         f"  ·  FPS {self.motor.fps_medio:.0f}", 14,
                  cor=(200, 200, 200))
         armas = "  ".join(f"{DESCRICAO_ARMAS[a][0]} {self._nivel_arma(a)}" for a in DESCRICAO_ARMAS
                           if self._nivel_arma(a) > 0)

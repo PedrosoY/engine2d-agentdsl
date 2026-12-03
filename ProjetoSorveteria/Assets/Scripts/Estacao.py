@@ -1,62 +1,54 @@
-"""Estações da sorveteria. Cada uma atende UM robô por vez (os outros esperam na fila)."""
-from engine2d import Componente
-from engine2d.ui import CORES
-from Itens import icone_item
+"""Estação da fábrica (armazém, máquina, coberturas, bancada, balcão): onde os robôs trabalham.
 
-QUADROS_BATEDEIRA = ["Assets/Sprites/Estacoes/batedeira.png", "Assets/Sprites/Estacoes/batedeira_b.png",
-                     "Assets/Sprites/Estacoes/batedeira_c.png"]
+Fica na cena (montada no editor). Um robô por vez usa a estação; os outros esperam a vez.
+"""
+from engine2d import Componente
+
+NOMES = {"armazem": "Armazém", "maquina": "Máquina", "coberturas": "Coberturas", "bancada": "Bancada",
+         "balcao": "Balcão"}
 
 
 class Estacao(Componente):
-    """``nome_dsl`` é o nome usado no programa (esta_em(maquina), deixar(bancada1)...).
-    Estações ainda não compradas ficam com o objeto inativo."""
-
-    CAMPOS = {"nome_dsl": "str", "titulo": "str"}
+    CAMPOS = {"nome_dsl": "str", "lado": "float"}
     nome_dsl = ""
-    titulo = ""
+    lado = 1.0          # 1 = o robô para em cima da estação, -1 = embaixo (balcão)
 
     def iniciar(self):
-        self.ocupante = None       # robô usando a estação agora
-        self.progresso = 0.0       # 0..1 do trabalho em andamento (desenha a barrinha)
-        self.item = None           # só nas bancadas: sorvete deixado por um robô
-        self.render = self.obter("SpriteRenderer")
-        self.t = 0.0
         self.cena.servicos.setdefault("estacoes", {})[self.nome_dsl] = self
-
-    @property
-    def disponivel(self):
-        return self.gameobject.ativo
-
-    @property
-    def eh_bancada(self):
-        return self.nome_dsl.startswith("bancada")
+        self.ocupante = None
+        self.progresso = 0.0
+        self.item = None          # bancada: o sorvete que está nela
+        self.usos = 0             # máquina: sorvetes desde a última limpeza
+        self.entupida = False
 
     def ponto(self, desvio=0.0):
-        """Onde o robô fica para usar a estação (embaixo dela)."""
+        """Onde o robô fica para usar a estação (vários robôs ficam lado a lado)."""
         x, y = self.transform.posicao_mundo
-        return x + desvio, y - 64
+        return x + desvio, y + 78 * self.lado
 
     def reiniciar(self):
         self.ocupante = None
         self.progresso = 0.0
         self.item = None
-
-    def atualizar(self, dt):
-        if self.ocupante is not None and (self.ocupante.gameobject is None or self.ocupante.gameobject.destruido):
-            self.ocupante = None
-        if self.nome_dsl == "batedeira" and self.render:
-            self.t += dt
-            batendo = self.ocupante is not None and self.progresso > 0
-            self.render.trocar_imagem(QUADROS_BATEDEIRA[1 + int(self.t * 8) % 2] if batendo
-                                      else QUADROS_BATEDEIRA[0])
+        self.usos = 0
+        self.entupida = False
 
     def desenhar_ui(self, ui):
-        if not self.motor:
+        if not self.gameobject.ativo:
             return
         x, y = ui.mundo_para_tela(*self.transform.posicao_mundo)
-        ui.texto(x, y - 54, self.titulo or self.nome_dsl, 13, ancora="center", negrito=True)
-        ui.texto(x, y - 39, self.nome_dsl, 11, ancora="center", cor=(255, 230, 140))
+        ui.texto(x, y + 40 * (1 if self.lado > 0 else -1) + (0 if self.lado > 0 else -4), NOMES.get(self.nome_dsl, ""),
+                 12, ancora="center", cor=(255, 245, 225))
         if self.ocupante is not None and self.progresso > 0:
-            ui.barra((x - 30, y + 44, 60, 7), self.progresso, cor=CORES["azul"])
+            ui.barra((x - 30, y - 50 * self.lado - 4, 60, 7), self.progresso, cor=(120, 220, 140))
+        if self.nome_dsl == "maquina" and self.usos:
+            limite = self.cena.servicos["loja"].fase["maquina_entope"]
+            if limite:
+                cor = (255, 90, 80) if self.entupida else ((255, 200, 80) if self.usos >= limite else (230, 230, 230))
+                ui.texto(x + 30, y - 30, "ENTUPIU" if self.entupida else f"{self.usos}/{limite}", 12,
+                         ancora="midleft", cor=cor, negrito=True)
         if self.item is not None:
-            ui.desenhar_imagem(icone_item(self.item), x, y - 4, tamanho=34)
+            from Cardapio import ICONES, icone_item
+            ui.desenhar_imagem(icone_item(self.item), x, y - 4, tamanho=30)
+            if self.item["cobertura"]:
+                ui.desenhar_imagem(ICONES[self.item["cobertura"]], x + 14, y - 16, tamanho=16)

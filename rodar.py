@@ -24,6 +24,10 @@ def main(argv=None, max_quadros=None):
     ap.add_argument("--janela", action="store_true", help="abre numa janela em vez de tela cheia")
     args = ap.parse_args(argv)
 
+    jogo_3d = _principal_3d(args.projeto)
+    if jogo_3d is not None:      # projeto do modo 3D: o script principal roda o jogo inteiro
+        return jogo_3d(["--janela"] if args.janela else [], max_quadros=max_quadros)
+
     import agentdsl.componente  # noqa: F401  (registra ServicoAgentes/ComportamentoAgente)
     from engine2d import Cena, Motor
     from engine2d.projeto import Projeto
@@ -56,6 +60,24 @@ def main(argv=None, max_quadros=None):
     finally:
         motor.encerrar()
         proj.descarregar()       # esquece scripts e ações da DSL deste projeto
+
+
+def _principal_3d(raiz):
+    """Projetos com "tipo": "3d" no projeto.json apontam um script com a função principal()."""
+    import importlib.util
+    import json
+    arq = Path(raiz) / "projeto.json"
+    try:
+        dados = json.loads(arq.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if dados.get("tipo") != "3d":
+        return None
+    script = Path(raiz) / dados["principal"]
+    spec = importlib.util.spec_from_file_location(f"jogo3d_{script.stem}", script)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo.principal
 
 
 def _recarregar(caminho):

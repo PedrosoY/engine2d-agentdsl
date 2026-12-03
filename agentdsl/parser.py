@@ -182,17 +182,20 @@ class Parser:
         op = OPS_RELACIONAIS[self._consumir().tipo]
         return A.Comparacao(op, esq, self.arg(), t.pos)
 
-    # corpo = acao { ";" acao }
+    # corpo = acao { ";" acao }      ("verdadeiro" sozinho = não faz nada, como o true do Jason)
     def corpo(self) -> list:
         acoes = [self.acao()]
         while self._ver("PONTO_VIRGULA"):
             self._consumir()
             acoes.append(self.acao())
-        return acoes
+        return [a for a in acoes if a is not None]
 
     # acao = ("+" | "-" | "-+") literal | IDENT ["(" [args] ")"]
     def acao(self):
         t = self.atual
+        if self._ver("VERDADEIRO"):
+            self._consumir()
+            return None
         if self._ver("MAIS", "MENOS", "MENOS_MAIS"):
             self._consumir()
             return A.AcaoCrenca(t.lexema, self.literal(), t.pos)

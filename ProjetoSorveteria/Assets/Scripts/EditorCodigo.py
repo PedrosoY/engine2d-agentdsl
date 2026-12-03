@@ -581,7 +581,7 @@ class EditorCodigo:
     # --- desenho -------------------------------------------------------------------------
     def _pos_do_mouse(self, r, mx, my, alt_l, cw):
         vis = self._linhas_visuais
-        k = max(0, min(self.rolagem + (my - r.y - 4) // alt_l, len(vis) - 1))
+        k = int(max(0, min(self.rolagem + (my - r.y - 4) // alt_l, len(vis) - 1)))
         return vis[k][0], self._col_na_linha_visual(k, round((mx - r.x - GUTTER - 6) / cw))
 
     def desenhar(self, ui, rect, ent, livre=True, dt=0.016):

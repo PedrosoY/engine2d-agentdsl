@@ -1,8 +1,8 @@
 {
   "nome": "Navinha",
   "cena_inicial": "Assets/Cenas/Menu.cena",
-  "largura": 900,
-  "altura": 600,
+  "largura": 1280,
+  "altura": 720,
   "camadas_desenho": [
     "Fundo",
     "Padrao",

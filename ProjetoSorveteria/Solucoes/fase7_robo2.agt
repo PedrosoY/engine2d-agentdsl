@@ -1,0 +1,4 @@
+// Fase 7: Linha de produção (janela robo2)
++recado(pronto) <- pegar_da_bancada; !cobrir; entregar.
++!cobrir : pedido_cobertura(C) <- adicionar_cobertura(C).
++!cobrir <- verdadeiro.

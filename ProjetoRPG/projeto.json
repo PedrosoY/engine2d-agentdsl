@@ -1,0 +1,19 @@
+{
+  "nome": "Cristais de Aurel",
+  "tipo": "3d",
+  "principal": "Assets/Scripts/rpg.py",
+  "cena_inicial": "Assets/Cenas/Principal.cena",
+  "largura": 1280,
+  "altura": 720,
+  "camadas_desenho": [
+    "Fundo",
+    "Padrao",
+    "Frente"
+  ],
+  "tags": [],
+  "gravidade": [
+    0.0,
+    0.0
+  ],
+  "colisoes_ignoradas": []
+}

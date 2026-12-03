@@ -1,0 +1,26 @@
+{
+  "nome": "cliente",
+  "tag": "cliente",
+  "ativo": true,
+  "transform": {
+    "x": 0.0,
+    "y": 0.0,
+    "rotacao": 0.0,
+    "escala_x": 4.0,
+    "escala_y": 4.0
+  },
+  "componentes": [
+    {
+      "tipo": "SpriteRenderer",
+      "campos": {
+        "imagem": "Assets/Sprites/Personagens/cliente.png",
+        "ordem": 4
+      }
+    },
+    {
+      "tipo": "Cliente",
+      "campos": {}
+    }
+  ],
+  "filhos": []
+}

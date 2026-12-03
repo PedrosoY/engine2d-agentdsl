@@ -4,7 +4,7 @@ Projeto único para duas disciplinas de Engenharia de Computação (FHO):
 
 | Disciplina | Parte do projeto | Onde está |
 |---|---|---|
-| **Computação Gráfica** | Engine 2D em Python + OpenGL 3.3: GameObjects e componentes, hierarquia de transformações, iluminação 2D com sombras, física com grade espacial, câmera, UI, **editor dentro do jogo**, renderização em lote/atlas e **view frustum culling** | `engine2d/`, `demo_engine.py`, `benchmark_engine.py` |
+| **Computação Gráfica** | Engine 2D em Python + OpenGL 3.3: GameObjects e componentes, hierarquia de transformações, iluminação 2D com sombras, física com grade espacial, câmera, UI, **editor dentro do jogo**, renderização em lote/atlas e **view frustum culling**; **modo 3D** com cenário de blocos, personagens em billboards, frustum culling por AABB e sombras por volumes no stencil | `engine2d/`, `engine2d/tres_d/`, `demo_engine.py`, `demo_3d.py`, `benchmark_engine.py`, `benchmark_3d.py` |
 | **Teoria da Computação e Compiladores** | AgentDSL: linguagem orientada a eventos inspirada em AgentSpeak/Jason (crenças → eventos → planos → ações), com lexer, parser LL(1), análise semântica com tipos e interpretador. Controla os inimigos, torres, armas e ondas dos jogos | `agentdsl/`, `GRAMATICA.md`, `Projeto*/Assets/Agentes/*.agt`, `benchmark_dsl.py` |
 
 Três jogos completos mostram as duas partes funcionando juntas:
@@ -13,7 +13,9 @@ Três jogos completos mostram as duas partes funcionando juntas:
 |---|---|---|
 | **Arena dos Sobreviventes** (`ProjetoArena/`) | Vampire Survivors | 16 tipos de inimigo (com herança): enxames de morcegos e ratos, slime que se divide, aranha que dá bote, cultista que lança magia, demônio que chama morcegos, mímico que foge; 2 chefes com 2 fases; 6 armas que sobem de nível; itens (poção, ímã, baú); 3 "diretores" de ondas; até 700 inimigos vivos |
 | **Defesa da Base** (`ProjetoTorres/`) | Bloons TD | 7 inimigos que se dividem ao morrer (tanque → soldados), 4 torres com 3 níveis de melhoria, 15 ondas + modo infinito |
-| **Fábrica de Sorvete** (`ProjetoSorveteria/`) | The Farmer Was Replaced + Papa's Freezeria | começa com a fábrica vazia; o jogador **programa os robôs em janelas de código flutuantes** (uma para todos ou uma por robô); cada sorvete passa por casquinha → sorvete → massa → bater → calda → coberturas, e **qualquer etapa pode falhar** (tratada com objetivos `+!g`/`-!g`); árvore com estações, cardápio e partes da linguagem; **robôs passam o sorvete pela bancada** (multiagente) e um gerente compra sozinho; erros comuns com mensagem de iniciante |
+| **Fábrica de Sorvete v2** (`ProjetoSorveteria/`) | jogo de programação em fases | 9 fases fixas, cada uma ensina uma parte da AgentDSL (sequência, repetição, `-!g`, variáveis, vários planos, multiagente, `+recado`, memória, gerente); os comandos levam tempo e o plano espera (**modo com intenções** da DSL); `python demo_sorveteria.py` joga sozinho da fase 1 à franquia, com pausa e velocidade |
+| **Fábrica de Sorvete v1** (`ProjetoSorveteriaV1/`) | The Farmer Was Replaced + Papa's Freezeria | começa com a fábrica vazia; o jogador **programa os robôs em janelas de código flutuantes** (uma para todos ou uma por robô); cada sorvete passa por casquinha → sorvete → massa → bater → calda → coberturas, e **qualquer etapa pode falhar** (tratada com objetivos `+!g`/`-!g`); árvore com estações, cardápio e partes da linguagem; **robôs passam o sorvete pela bancada** (multiagente) e um gerente compra sozinho; erros comuns com mensagem de iniciante |
+| **Cristais de Aurel** (`ProjetoRPG/`) | RPG de turnos em cenário pintado 2.5D | modo 3D da engine com chão em pixel art, casas e personagens em pé (billboards) e sombras no stencil; grupo de 3 heróis com habilidades, itens, níveis, loja e pousada; **8 monstros e o chefe com 2 fases em AgentDSL** (as crenças iniciais são os números do monstro e os planos escolhem a ação de cada turno: atacar o mais fraco, carregar um golpe, se curar, chamar reforços, fugir) |
 
 ```
  arena.agt (DSL)       ─► Lexer ─► Parser ─► AST ─► Semântica ─► Interpretador
@@ -119,8 +121,9 @@ Também são projetos do editor, prontos para abrir pela tela inicial (ou `pytho
 | `ProjetoArena/` — Arena dos Sobreviventes (estilo Vampire Survivors) | `Assets/Agentes/arena.agt` com inimigos, chefes, armas e ondas; scripts `Jogador`, `Inimigo`, `Armas`, `Itens`, `Gema`, `GerenteArena`, `Comum`; um prefab por inimigo; chão em `Assets/Fases/chao.mapa` (`MapaTiles`); camadas físicas `enxame` e `fantasma` (não empurram a horda) |
 | `ProjetoTorres/` — Defesa da Base (estilo Bloons TD) | `Assets/Agentes/torres.agt` com inimigos que se dividem, torres e melhorias, 15 ondas; scripts `Mapa`, `Inimigos`, `Torres`, `GerenteTD`, `Comum`; prefabs de inimigos e torres |
 | `ProjetoPlataforma/` — Pulo Verde (plataforma estilo Mario) | montado pelo editor (`montar_plataforma.py`); fase em `Assets/Fases/fase1.mapa` (componente `MapaTiles`); física com gravidade, chão, paredes e plataformas atravessáveis; `plataforma.agt` com slime, caracol, abelha, sapo, blocos "?" e o agente da fase; arte Kenney *New Platformer Pack* (CC0) |
-| `ProjetoNavinha/` — Navinha (shoot 'em up) | montado inteiro pelo editor (`montar_navinha.py` + robô do editor); `Assets/Agentes/navinha.agt` com 6 inimigos (herança), chefe de 3 fases e o diretor das ondas; partículas, fundo rolante e som; arte Kenney *Space Shooter Redux* (CC0) |
-| `ProjetoSorveteria/` — Fábrica de Sorvete | scripts `Robo` (fila de comandos, pilha de objetivos, falhas), `Fabrica` (pedidos e nota), `Painel`/`Janelas` (janelas flutuantes, compilação por janela), `Desbloqueios` (árvore + verificação da AST), `Erros` (mensagens amigáveis), `Tutorial`; `Solucoes/` tem um programa por fase; gerado por `gerar_sorveteria.py` |
+| `ProjetoNavinha/` — Navinha (shoot 'em up) | montado inteiro pelo editor (`montar_navinha.py` + robô do editor); tela 1280×720; campanha de 3 setores (Cinturão de Asteroides, Nebulosa, Fortaleza) com 18 ondas e 3 chefes; `Assets/Agentes/navinha.agt` com 14 tipos de inimigo (herança: caçador, enxame, minador e minas, escudeiro, torreta...) e o diretor das ondas; bomba (X) e drones ajudantes; luzes e sombras 2D, partículas, fundo rolante e som; arte Kenney *Space Shooter Redux* (CC0) |
+| `ProjetoSorveteria/` — Fábrica de Sorvete v2 | `Fases` (as 9 fases: lição, cardápio, objetivo, solução), `Robo` (comandos com duração, avisam a intenção ao terminar ou falhar), `Loja` (clientes, objetivo, janelas → programa, gerente), `Interface` (painel de código, lição, mapa de fases), `EditorCodigo`; `Solucoes/` tem a solução de cada fase; cena e prefabs gerados por `gerar_sorveteria.py` |
+| `ProjetoSorveteriaV1/` — Fábrica de Sorvete v1 | scripts `Robo` (fila de comandos, pilha de objetivos, falhas), `Fabrica` (pedidos e nota), `Painel`/`Janelas` (janelas flutuantes, compilação por janela), `Desbloqueios` (árvore + verificação da AST), `Erros` (mensagens amigáveis), `Tutorial`; `Solucoes/` tem um programa por fase |
 
 Para só jogar, sem o editor: `python jogar.py` (menu com todos os projetos) ou `python rodar.py ProjetoArena`.
 Os jogos abrem em tela cheia: o jogo é desenhado num framebuffer (FBO) na resolução dele e ampliado para o
@@ -140,6 +143,9 @@ python benchmark_capacidade.py
 ```
 ```powershell
 python benchmark_arena.py
+```
+```powershell
+python benchmark_3d.py
 ```
 
 ---
@@ -221,6 +227,64 @@ Sprite → transformação M = T·R·S → **culling** → agrupamento → verte
   passada e o culling, as matrizes e o buffer de instâncias são feitos no numpy.
 - **Partículas como bloco** (`LoteSprites`): o `EmissorParticulas` guarda as partículas em arrays do numpy
   (posição, velocidade, idade...) e entra na lista de desenho como UM item, copiado direto para o buffer.
+
+### Modo 3D: cenário de blocos, personagens em billboards e sombras por stencil
+
+O jogo **Cristais de Aurel** (`ProjetoRPG/`, também no `python jogar.py`) usa o mesmo modo 3D com um
+cenário pintado 2.5D (tiles de pixel art no chão e imagens em pé) em vez dos blocos.
+
+```powershell
+python demo_3d.py
+```
+
+**Ilha Flutuante**: cenário 3D de blocos com câmera girável e personagens em sprites 2D (billboards), no
+estilo de Fez, Breath of Fire IV e Xenogears. Junte as 12 poções (a última fica no alto da torre) sem perder
+os 3 corações para os monstros.
+
+| Tecla | Ação |
+|---|---|
+| WASD / setas, Espaço | andar (em relação à câmera), pular; degraus de 1 bloco sobem sozinhos |
+| Q / E, botão direito, roda | girar a câmera 90° de quina em quina, girar livre, zoom |
+| N | dia / noite (à noite as lâmpadas acendem e também fazem sombra) |
+| Z | sombras: auto → z-fail → z-pass → sem sombra |
+| C / F | liga/desliga o frustum culling / congela o frustum (afaste a câmera para ver o recorte) |
+| F3, R, Esc | painel de desempenho, recomeçar, sair |
+
+O código fica em `engine2d/tres_d/`:
+
+| Arquivo | O que faz |
+|---|---|
+| `matematica3d.py` | matrizes 4x4, perspectiva (também com o fundo no infinito), planos do frustum extraídos da viewproj e o teste das AABBs (fora / cruza / dentro) para milhares de caixas de uma vez |
+| `voxels.py` | mundo de blocos em pedaços de 16x16 colunas, uma malha por pedaço sem as faces escondidas, atlas de texturas desenhado por código, caixas de sombra |
+| `sombras3d.py` | arestas de silhueta e volumes de sombra (laterais + tampas) das caixas, no NumPy |
+| `renderizador3d.py` | câmera orbital, culling, passada ambiente + uma passada por luz com stencil, billboards |
+| `gerador.py` | ilhas flutuantes com morros, casas, árvores e torre com escada |
+
+- **View frustum culling por AABB** (Eixo 2): os 6 planos saem das linhas da matriz viewproj (Gribb e
+  Hartmann); cada AABB é testada pelo vértice positivo (Assarsson e Möller), na forma centro/extensão. A
+  unidade de descarte é o pedaço do mundo (uma malha = uma chamada de desenho); objetos instanciados e
+  billboards também são testados. Lâmpadas fora da tela são puladas, e cada lâmpada só redesenha os
+  pedaços dentro do seu alcance.
+- **Stenciled shadow volumes** (Eixo 7): cada caixa vira um volume fechado — laterais nas arestas de
+  silhueta e tampas — com os vértices de trás empurrados para o infinito no vertex shader (w = 0) e
+  projeção sem plano de fundo (Everitt e Kilgard). O stencil de duas faces conta entradas e saídas:
+  **z-pass** (Heidmann) ou **z-fail** (Carmack). No modo **auto**, o z-pass (mais barato, sem tampas) é usado
+  quando o segmento câmera → luz não cruza nenhuma caixa, e o z-fail quando a câmera está dentro de uma
+  sombra. O cenário de blocos é decomposto em poucas caixas fechadas; os personagens fazem sombra por uma
+  caixa substituta invisível, desenhada no stencil só depois de eles mesmos receberem a luz.
+- **Billboards cilíndricos**: cada personagem é um quad que gira só em torno do eixo Y para ficar de frente
+  para a câmera; todos vão numa única chamada de desenho com o tilemap da Kenney.
+
+```powershell
+python benchmark_3d.py
+```
+```powershell
+python figuras_3d.py
+```
+
+O primeiro gera os testes de estresse (`resultados/3d_*.csv` e `3d_*.png`): custo do teste das AABBs,
+mundos de 4 a 1024 pedaços com e sem culling (tempo, FPS e memória), sombras com milhares de caixas,
+lâmpadas com sombra, billboards e a distribuição do tempo de quadro. O segundo gera as figuras do artigo.
 
 ## Parte 2 — AgentDSL (Compiladores)
 
@@ -321,6 +385,34 @@ Arena (`benchmark_arena.py`, inimigos com agente da DSL + física): 500 inimigos
 ~16 FPS (antes, 1 000 zumbis davam ~10 FPS). Ajudaram: o chão em `MapaTiles` (1 681 objetos de grama
 viraram sprites sem GameObject), a física guardando centro/escala/corpo de cada colisor uma vez por passo,
 e os enxames numa camada física que não empurra os outros inimigos.
+
+**Modo 3D** (`benchmark_3d.py`, 02/12/2026) — 1280×720, sem vsync, com `glFinish`.
+
+Frustum culling por AABB, mundos de ilhas com casas, árvores, caixotes e billboards, câmera girando:
+
+| pedaços | triângulos | sem culling | com culling | descartados | GPU | RAM |
+|---:|---:|---:|---:|---:|---:|---:|
+| 4 | 8 mil | 5,2 ms | 5,9 ms | 0 % | 0,9 MB | 188 MB |
+| 16 | 25 mil | 6,6 ms | 8,0 ms | 8 % | 2,2 MB | 194 MB |
+| 64 | 96 mil | 10,4 ms | 8,6 ms | 43 % | 8,2 MB | 220 MB |
+| 250 | 409 mil | 27,5 ms | 11,9 ms | 79 % | 34,7 MB | 268 MB |
+| 982 | 1 445 mil | 82,7 ms | 15,3 ms | 93 % | 120,1 MB | 416 MB |
+
+Volumes de sombra do sol (chão 96×96 com N caixas):
+
+| caixas | sem sombra | z-pass | z-fail | triângulos (z-fail) |
+|---:|---:|---:|---:|---:|
+| 0 | 6,8 ms | 7,5 ms | 7,3 ms | 0 |
+| 100 | 8,1 ms | 8,6 ms | 9,9 ms | 1350 |
+| 500 | 10,2 ms | 10,2 ms | 12,5 ms | 6516 |
+| 1000 | 7,9 ms | 11,8 ms | 15,2 ms | 12762 |
+| 2000 | 9,3 ms | 16,2 ms | 19,9 ms | 25560 |
+| 4000 | 9,5 ms | 24,6 ms | 32,1 ms | 50796 |
+| 8000 | 12,5 ms | 37,1 ms | 56,5 ms | 102510 |
+
+Lâmpadas com sombra (noite, ilha 96×96): 0 → 6,1 / 4,8 ms, 1 → 10,0 / 12,2 ms, 2 → 11,5 / 14,8 ms, 4 → 20,8 / 28,6 ms, 8 → 33,1 / 47,6 ms, 16 → 67,4 / 90,6 ms, 32 → 115,9 / 169,4 ms (z-pass / z-fail).
+
+Mapa do demo com a câmera dando a volta: sem sombra 6,1 ms (p95 8,0), z-pass 12,3 ms (p95 16,0), z-fail 17,2 ms (p95 21,2), z-fail sem culling 18,7 ms (p95 22,8).
 
 **AgentDSL**
 

@@ -1,0 +1,6 @@
+lado,pedacos,objetos,billboards,triangulos_mundo,ms_sem_culling,p95_sem_culling,ms_com_culling,p95_com_culling,fps_sem_culling,fps_com_culling,pedacos_desenhados,objetos_desenhados,billboards_desenhados,triangulos_desenhados,descartados_pct,ms_cpu_culling,vram_mb,ram_processo_mb,ram_acrescimo_mb,s_montagem
+32,4,64,16,8144,5.22,6.0,5.88,7.19,191.4,170.1,4,64,16,8016,0.0,2.152,0.87,187.9,5.2,0.06
+64,16,256,64,25076,6.57,7.6,7.99,10.55,152.2,125.1,13,203,55,22656,7.8,2.65,2.25,194.4,6.5,0.16
+128,64,1024,256,95960,10.42,12.2,8.59,10.41,96.0,116.4,28,335,82,53210,43.3,3.414,8.18,220.0,25.5,0.61
+256,250,4096,1024,409052,27.54,34.34,11.88,16.66,36.3,84.2,43,374,109,83036,79.3,4.354,34.68,267.5,52.1,1.69
+512,982,16384,4096,1445092,82.68,119.58,15.31,19.91,12.1,65.3,43,478,106,93776,93.4,4.864,120.08,416.0,162.7,11.74

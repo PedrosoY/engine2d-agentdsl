@@ -8,6 +8,16 @@ Ciclo de raciocínio (simplificação do ciclo do Jason):
   4. O primeiro plano (ordem do código) cujo CONTEXTO é satisfeito é APLICÁVEL.
   5. As ações do corpo são executadas em ordem. Ações de crença geram novos
      eventos (processados nos próximos passos); ações externas vão para o ambiente.
+
+Modo com INTENÇÕES (``SistemaAgentes(..., intencoes=True)``), como no Jason:
+  * cada plano escolhido vira uma intenção: uma pilha de quadros (o plano e o que falta dele);
+  * uma ação que leva tempo (o ambiente devolve ``PENDENTE``) pausa a intenção até o corpo
+    chamar ``Espera.concluir(ok)``;
+  * ``!g`` no meio do plano empilha o plano de g: o que vem depois espera g terminar;
+    ``!g`` no fim do plano não empilha (chamada de cauda), então repetir para sempre não cresce;
+  * se uma ação ou objetivo falha, a falha sobe pelos objetivos até achar um plano ``-!g``;
+    ele roda no lugar de g e, quando termina, a intenção continua depois de ``!g``;
+  * o agente cuida de uma intenção por vez, na ordem em que surgiram.
 """
 from __future__ import annotations
 
@@ -105,6 +115,56 @@ COMPARADORES = {
 
 
 # ---------------------------------------------------------------------------
+# Intenções (modo com ações que levam tempo)
+# ---------------------------------------------------------------------------
+PENDENTE = object()     # o ambiente devolve isto quando a ação ainda vai demorar
+MAX_INTENCOES = 40
+
+
+class Espera:
+    """Uma ação em andamento. O corpo chama ``concluir(True)`` quando ela acaba bem ou
+    ``concluir(False, motivo)`` quando falha."""
+
+    def __init__(self, agente, intencao):
+        self.agente, self.intencao, self.ativa = agente, intencao, True
+
+    def concluir(self, ok: bool = True, motivo: str | None = None) -> None:
+        if not self.ativa:
+            return
+        self.ativa = False
+        it = self.intencao
+        if it.espera is not self or it not in self.agente.intencoes:
+            return
+        it.espera = None
+        if not ok:
+            self.agente._falhar(it, motivo)
+
+    def cancelar(self) -> None:
+        self.ativa = False
+
+
+class Quadro:
+    """Um plano em andamento dentro da intenção. ``objetivos``: os objetivos que este quadro
+    representa (o dele e os das chamadas de cauda que o trouxeram até aqui)."""
+    __slots__ = ("acoes", "i", "s", "objetivos")
+
+    def __init__(self, acoes, s, objetivos):
+        self.acoes, self.i, self.s, self.objetivos = acoes, 0, s, objetivos
+
+
+class Intencao:
+    def __init__(self):
+        self.quadros: list[Quadro] = []
+        self.espera: Espera | None = None
+
+    def objetivo_atual(self):
+        for q in reversed(self.quadros):
+            if q.objetivos:
+                return q.objetivos[-1]
+        return None
+
+
+# ---------------------------------------------------------------------------
 # Agente em tempo de execução
 # ---------------------------------------------------------------------------
 class Agente:
@@ -119,6 +179,8 @@ class Agente:
         self.corpo = None             # ComportamentoAgente que liga o agente a um GameObject
         self.vivo = True
         self.log: deque = deque(maxlen=8)
+        self.intencoes: list[Intencao] = []      # só no modo com intenções
+        self.intencao_atual: Intencao | None = None
         self.planos = sistema._planos_por_modelo.get(decl.nome)
         if self.planos is None:   # índice evento → planos, compartilhado entre instâncias
             self.planos = {}
@@ -184,10 +246,23 @@ class Agente:
                         yield from self._satisfaz(resto, s2)
 
     # --- um passo do ciclo de raciocínio ------------------------------------
+    def _escolher(self, op: str, nome: str, args: tuple):
+        """O primeiro plano relevante cujo contexto vale: (plano, substituição) ou (None, None)."""
+        for plano in self.planos.get((op, nome, len(args)), []):
+            s = unificar(plano.evento.literal.args, args, {})
+            if s is None:
+                continue
+            s_ctx = next(self._satisfaz(plano.contexto, s), None)
+            if s_ctx is not None:
+                return plano, s_ctx
+        return None, None
+
     def passo(self) -> bool:
         """Processa UM evento da fila. Devolve False se a fila estava vazia."""
         if not self.fila:
             return False
+        if self.sistema.intencoes:
+            return self._passo_intencoes()
         op, (nome, args) = self.fila.popleft()
         self.sistema.stats["eventos"] += 1
         relevantes = self.planos.get((op, nome, len(args)), [])
@@ -224,17 +299,7 @@ class Agente:
                     self.objetivo(acao.literal.nome, vals)
                 continue
             if isinstance(acao, A.AcaoCrenca):
-                lit = acao.literal
-                vals = tuple(avaliar(a, s) for a in lit.args)
-                if acao.op == "+":
-                    self.adicionar(lit.nome, vals)
-                elif acao.op == "-":
-                    self.remover(lit.nome, vals)
-                else:  # -+ : substitui todas as crenças com mesmo nome/aridade
-                    for _, antigos in self.crencas_com(lit.nome, lit.aridade):
-                        if antigos != vals:
-                            self.remover(lit.nome, antigos)
-                    self.adicionar(lit.nome, vals)
+                self._mudar_crenca(acao, s)
             else:
                 vals = [avaliar(a, s) for a in acao.args]
                 self.sistema.stats["acoes"] += 1
@@ -243,6 +308,149 @@ class Agente:
                                                           for v in vals), tipo="print")
                 else:
                     self.sistema.ambiente.executar(self, acao.nome, vals)
+
+    def _mudar_crenca(self, acao: A.AcaoCrenca, s: dict) -> None:
+        lit = acao.literal
+        vals = tuple(avaliar(a, s) for a in lit.args)
+        if acao.op == "+":
+            self.adicionar(lit.nome, vals)
+        elif acao.op == "-":
+            self.remover(lit.nome, vals)
+        else:  # -+ : substitui todas as crenças com mesmo nome/aridade
+            for _, antigos in self.crencas_com(lit.nome, lit.aridade):
+                if antigos != vals:
+                    self.remover(lit.nome, antigos)
+            self.adicionar(lit.nome, vals)
+
+    # --- modo com intenções ----------------------------------------------------
+    def _passo_intencoes(self) -> bool:
+        op, (nome, args) = self.fila.popleft()
+        self.sistema.stats["eventos"] += 1
+        plano, s = self._escolher(op, nome, args)
+        if plano is None:
+            if op == "+!":
+                self.sistema.registrar(self, f"nenhum plano aplicável para +!{formatar_crenca((nome, args))}",
+                                       tipo="erro")
+                sem_plano = getattr(self.sistema.ambiente, "sem_plano", None)
+                if sem_plano:
+                    sem_plano(self, nome, args)
+            return True
+        if len(self.intencoes) >= MAX_INTENCOES:
+            self.sistema.registrar(self, f"intenções demais: {op}{formatar_crenca((nome, args))} ignorado",
+                                   tipo="erro")
+            return True
+        self.sistema.registrar(self, f"{op}{formatar_crenca((nome, args))} -> plano linha {plano.pos.linha}")
+        it = Intencao()
+        it.quadros.append(Quadro(plano.acoes, s, [(op, nome, args)] if op in ("+!", "-!") else []))
+        self.intencoes.append(it)
+        return True
+
+    def esperar_acao(self) -> Espera | None:
+        """Chamado pelo ambiente durante uma ação que vai demorar: a intenção fica parada até
+        ``concluir``. Fora de uma intenção (modo antigo) devolve None."""
+        it = self.intencao_atual
+        if it is None:
+            return None
+        it.espera = Espera(self, it)
+        return it.espera
+
+    def parar_intencoes(self) -> None:
+        for it in self.intencoes:
+            if it.espera is not None:
+                it.espera.cancelar()
+        self.intencoes.clear()
+        self.fila.clear()
+
+    def avancar_intencoes(self, limite: int = 64) -> int:
+        """Roda a intenção da vez até ela esperar uma ação, acabar ou passar do limite de ações."""
+        n = 0
+        while self.intencoes and n < limite:
+            it = self.intencoes[0]
+            if it.espera is not None:
+                break
+            if not it.quadros:
+                self.intencoes.pop(0)
+                continue
+            q = it.quadros[-1]
+            if q.i >= len(q.acoes):
+                it.quadros.pop()
+                continue
+            acao = q.acoes[q.i]
+            q.i += 1
+            n += 1
+            self.intencao_atual = it
+            try:
+                self._acao_na_intencao(it, q, acao)
+            except ErroExecucao as e:
+                self.sistema.registrar(self, f"ERRO (linha {acao.pos.linha if acao.pos else '?'}): {e}",
+                                       tipo="erro")
+                self._falhar(it, "erro")
+            finally:
+                self.intencao_atual = None
+        return n
+
+    def _acao_na_intencao(self, it: Intencao, q: Quadro, acao) -> None:
+        if isinstance(acao, A.AcaoObjetivo):
+            nome = acao.literal.nome
+            vals = tuple(avaliar(a, q.s) for a in acao.literal.args)
+            if q.i >= len(q.acoes):           # chamada de cauda: o plano atual já acabou
+                it.quadros.pop()
+                objetivos = q.objetivos
+            else:
+                objetivos = []
+            nomes = [o[1] for o in objetivos]
+            if nome in nomes:                 # recursão: o objetivo recomeça
+                objetivos = objetivos[:nomes.index(nome)]
+            objetivos = objetivos + [("+!", nome, vals)]
+            plano, s = self._escolher("+!", nome, vals)
+            if plano is None:
+                self.sistema.registrar(self, f"nenhum plano aplicável para +!{formatar_crenca((nome, vals))}",
+                                       tipo="erro")
+                it.quadros.append(Quadro([], {}, objetivos))
+                self._falhar(it, "sem_plano")
+                return
+            self.sistema.registrar(self, f"+!{formatar_crenca((nome, vals))} -> plano linha {plano.pos.linha}")
+            it.quadros.append(Quadro(plano.acoes, s, objetivos))
+        elif isinstance(acao, A.AcaoCrenca):
+            self._mudar_crenca(acao, q.s)
+        else:
+            vals = [avaliar(a, q.s) for a in acao.args]
+            self.sistema.stats["acoes"] += 1
+            if acao.nome == "imprimir":
+                self.sistema.registrar(self, " ".join(v if isinstance(v, str) else formatar_valor(v)
+                                                      for v in vals), tipo="print")
+                return
+            r = self.sistema.ambiente.executar(self, acao.nome, vals)
+            if r is False:
+                self._falhar(it, None)
+
+    def _falhar(self, it: Intencao, motivo: str | None) -> bool:
+        """A falha sobe pelos objetivos da intenção até achar um plano -!g aplicável."""
+        it.espera = None
+        for k in range(len(it.quadros) - 1, -1, -1):
+            q = it.quadros[k]
+            for e in range(len(q.objetivos) - 1, -1, -1):
+                op, nome, args = q.objetivos[e]
+                if op != "+!":
+                    continue
+                plano, s = self._escolher("-!", nome, args)
+                if plano is None:
+                    continue
+                self.sistema.registrar(self, f"-!{formatar_crenca((nome, args))}"
+                                             f"{f' ({motivo})' if motivo else ''} -> plano linha {plano.pos.linha}")
+                del it.quadros[k:]
+                it.quadros.append(Quadro(plano.acoes, s, q.objetivos[:e] + [("-!", nome, args)]))
+                return True
+        alvo = it.objetivo_atual()
+        onde = f" em !{formatar_crenca((alvo[1], alvo[2]))}" if alvo else ""
+        self.sistema.registrar(self, f"falhou{onde}{f' ({motivo})' if motivo else ''} e nenhum plano -! "
+                                     f"tratou: o agente parou essa tarefa", tipo="erro")
+        if it in self.intencoes:
+            self.intencoes.remove(it)
+        aviso = getattr(self.sistema.ambiente, "intencao_falhou", None)
+        if aviso:
+            aviso(self, motivo)
+        return False
 
     def descrever_crencas(self) -> list[str]:
         return sorted(formatar_crenca(c) for c in self.crencas)
@@ -263,8 +471,9 @@ class SistemaAgentes:
     """Compila um programa da DSL e mantém os agentes executando."""
 
     def __init__(self, fonte: str, ambiente=None, acoes=None, percepcoes=None, alvos=(),
-                 arquivo: str = "<fonte>", max_eventos_por_passo: int = 64):
+                 arquivo: str = "<fonte>", max_eventos_por_passo: int = 64, intencoes: bool = False):
         self.fonte = fonte
+        self.intencoes = intencoes
         self.arquivo = arquivo
         self.ambiente = ambiente or AmbienteRegistro()
         self.max_eventos = max_eventos_por_passo
@@ -325,6 +534,8 @@ class SistemaAgentes:
             n = 0
             while n < self.max_eventos and ag.passo():
                 n += 1
+            if self.intencoes:
+                n += ag.avancar_intencoes()
             total += n
         return total
 

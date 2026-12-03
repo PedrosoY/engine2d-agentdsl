@@ -1,4 +1,4 @@
-// Programa inicial (as janelas de código do jogo substituem este arquivo).
+// Programa inicial. As janelas de código do jogo substituem este programa ao apertar Executar.
 modelo todos {
     +!comecar <- dancar.
 }

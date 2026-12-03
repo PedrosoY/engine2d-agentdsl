@@ -1,0 +1,4 @@
+// Fase 3: Quando dá errado (janela Todos os robôs)
++!produzir <- perguntar_pedido; !montar; entregar; !produzir.
++!montar <- pegar_casquinha; adicionar_sorvete(creme).
+-!montar <- jogar_fora; !montar.

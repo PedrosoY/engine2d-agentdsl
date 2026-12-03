@@ -14,7 +14,14 @@
       "tipo": "SpriteRenderer",
       "campos": {
         "imagem": "Assets/Sprites/Personagens/robo.png",
-        "camada": 5
+        "ordem": 5
+      }
+    },
+    {
+      "tipo": "ComportamentoAgente",
+      "campos": {
+        "modelo": "todos",
+        "olhar_movimento": false
       }
     },
     {

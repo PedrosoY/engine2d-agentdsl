@@ -80,6 +80,7 @@
         "modelo": "",
         "agente": "",
         "olhar_movimento": true,
+        "espelhar_movimento": false,
         "frente_do_sprite": -90.0
       }
     },

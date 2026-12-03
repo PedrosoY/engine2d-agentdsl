@@ -26,16 +26,21 @@ KENNEY = RAIZ / "assets" / "kenney_space"
 DESTINO = RAIZ / "ProjetoNavinha"
 
 SPRITES = {
-    "Naves": ["PNG/playerShip1_blue.png"],
+    "Naves": ["PNG/playerShip1_blue.png", "PNG/playerShip2_blue.png"],
     "Inimigos": ["PNG/Enemies/enemyBlack1.png", "PNG/Enemies/enemyBlue3.png", "PNG/Enemies/enemyRed2.png",
-                 "PNG/ufoRed.png"],
-    "Meteoros": ["PNG/Meteors/meteorBrown_big1.png", "PNG/Meteors/meteorBrown_small1.png"],
+                 "PNG/ufoRed.png", "PNG/Enemies/enemyBlack3.png", "PNG/Enemies/enemyGreen1.png",
+                 "PNG/Enemies/enemyBlue2.png", "PNG/Enemies/enemyRed4.png", "PNG/Enemies/enemyBlack5.png",
+                 "PNG/ufoGreen.png", "PNG/ufoYellow.png"],
+    "Meteoros": ["PNG/Meteors/meteorBrown_big1.png", "PNG/Meteors/meteorBrown_small1.png",
+                 "PNG/Meteors/meteorGrey_big1.png", "PNG/Meteors/meteorGrey_small2.png"],
     "Tiros": ["PNG/Lasers/laserBlue01.png", "PNG/Lasers/laserRed08.png"],
     "Efeitos": ["PNG/Effects/star1.png", "PNG/Effects/star3.png", "PNG/Effects/fire00.png",
                 "PNG/Effects/shield1.png"],
     "Itens": ["PNG/Power-ups/powerupBlue_bolt.png", "PNG/Power-ups/powerupGreen_shield.png",
-              "PNG/Power-ups/pill_red.png", "PNG/Power-ups/star_gold.png"],
-    "Fundos": ["Backgrounds/darkPurple.png", "Backgrounds/black.png"],
+              "PNG/Power-ups/pill_red.png", "PNG/Power-ups/star_gold.png", "PNG/Power-ups/powerupRed_star.png",
+              "PNG/Power-ups/powerupYellow_bolt.png"],
+    "Fundos": ["Backgrounds/darkPurple.png", "Backgrounds/black.png", "Backgrounds/blue.png",
+               "Backgrounds/purple.png"],
     "UI": ["PNG/UI/playerLife1_blue.png"],
 }
 SONS = ["Bonus/sfx_laser1.ogg", "Bonus/sfx_laser2.ogg", "Bonus/sfx_zap.ogg", "Bonus/sfx_shieldUp.ogg",
@@ -44,7 +49,9 @@ FONTES = ["Bonus/kenvector_future.ttf"]
 SCRIPTS = ["Navinha", "AcoesNave", "Jogador", "Tiro", "NaveInimiga", "Item", "Hud", "Fase", "Menu"]
 
 COR_ITEM = {"arma": (0.4, 0.7, 1, 1), "escudo": (0.4, 1, 0.5, 1), "vida": (1, 0.4, 0.4, 1),
-            "pontos": (1, 0.85, 0.3, 1)}
+            "pontos": (1, 0.85, 0.3, 1), "bomba": (1, 0.45, 0.25, 1), "drone": (1, 0.9, 0.35, 1)}
+# luz própria dos chefes (cor, raio)
+LUZ_CHEFE = {"chefe": ((1, 0.25, 0.2, 1), 280), "mae": ((0.3, 1, 0.45, 1), 340), "imperador": ((1, 0.85, 0.2, 1), 400)}
 
 IGNORAR = ("tiro_jogador:tiro_jogador, tiro_inimigo:tiro_inimigo, tiro_jogador:tiro_inimigo, "
            "tiro_jogador:jogador, tiro_jogador:item, tiro_inimigo:inimigo, tiro_inimigo:item, "
@@ -54,7 +61,7 @@ IGNORAR = ("tiro_jogador:tiro_jogador, tiro_inimigo:tiro_inimigo, tiro_jogador:t
 class MontadorNavinha(Montador):
     def nave_inimiga(self, nome, imagem, raio, escala=0.55, vida_visual=1.0, kamikaze=False):
         pasta = "Meteoros" if "meteor" in imagem else "Inimigos"
-        self.sprite(imagem, 450, 300, nome, "Sprites", pasta)
+        self.sprite(imagem, 640, 360, nome, "Sprites", pasta)
         self.campos("GameObject", tag="inimigo")
         self.campos("Transform", escala_x=escala, escala_y=escala)
         self.campos("SpriteRenderer", ordem=3)
@@ -64,12 +71,13 @@ class MontadorNavinha(Montador):
         self.comp("Piscar")
         self.comp("ComportamentoAgente", olhar_movimento=kamikaze, frente_do_sprite=-90 if kamikaze else 0)
         self.comp("ProjetorSombra2D")                  # bloqueia as luzes da nave (sombras)
-        if nome == "chefe":
-            self.comp("Luz2D", cor=(1, 0.25, 0.2, 1), intensidade=1.5, raio=280, piscar=0.35)
+        if nome in LUZ_CHEFE:
+            cor, raio_luz = LUZ_CHEFE[nome]
+            self.comp("Luz2D", cor=cor, intensidade=1.5, raio=raio_luz, piscar=0.35)
         self.prefab(nome)
 
     def item(self, nome, imagem, tipo):
-        self.sprite(imagem, 450, 300, nome, "Sprites", "Itens")
+        self.sprite(imagem, 640, 360, nome, "Sprites", "Itens")
         self.campos("GameObject", tag="item")
         self.campos("SpriteRenderer", ordem=4, receber_luz=False)
         self.comp("Colisor", raio=16, gatilho=True, camada_fisica="item")
@@ -78,14 +86,14 @@ class MontadorNavinha(Montador):
         self.prefab(nome)
 
     def fundo(self, imagem, vel):
-        self.vazio("Fundo", 450, 300)
-        self.comp("FundoRolante", imagem=f"Assets/Sprites/Fundos/{imagem}", velocidade_y=vel, largura=900,
-                  altura=600, camada=-100)
-        self.vazio("Estrelas", 450, 640)
+        self.vazio("Fundo", 640, 360)
+        self.comp("FundoRolante", imagem=f"Assets/Sprites/Fundos/{imagem}", velocidade_y=vel, largura=1280,
+                  altura=720, camada=-100)
+        self.vazio("Estrelas", 640, 760)
         self.comp("EmissorParticulas", imagem="Assets/Sprites/Efeitos/star3.png", taxa=7, vida=3.4,
                   vida_variacao=0.2, velocidade=230, velocidade_variacao=0.5, angulo=-90, espalhamento=0,
                   tamanho_inicial=0.35, tamanho_final=0.35, cor_inicial=(1, 1, 1, 0.7), cor_final=(1, 1, 1, 0.7),
-                  camada_desenho="Fundo", camada=-50, area_largura=900, receber_luz=False, aditivo=True)
+                  camada_desenho="Fundo", camada=-50, area_largura=1280, receber_luz=False, aditivo=True)
 
     # --- o roteiro ------------------------------------------------------------------------------------
     def montar(self):
@@ -114,7 +122,7 @@ class MontadorNavinha(Montador):
         print("   ", self.criar_agente("navinha"))
 
         print("3. prefabs")
-        self.sprite("laserBlue01.png", 450, 300, "tiro_jogador", "Sprites", "Tiros")
+        self.sprite("laserBlue01.png", 640, 360, "tiro_jogador", "Sprites", "Tiros")
         self.campos("GameObject", tag="tiro")
         self.campos("SpriteRenderer", ordem=4, receber_luz=False, aditivo=True)
         self.comp("CorpoRigido", tipo="cinematico")
@@ -123,7 +131,7 @@ class MontadorNavinha(Montador):
         self.comp("Luz2D", cor=(0.35, 0.65, 1, 1), intensidade=1.0, raio=90)
         self.prefab("tiro_jogador")
 
-        self.sprite("laserRed08.png", 450, 300, "tiro_inimigo", "Sprites", "Tiros")
+        self.sprite("laserRed08.png", 640, 360, "tiro_inimigo", "Sprites", "Tiros")
         self.campos("GameObject", tag="tiro")
         self.campos("Transform", escala_x=0.4, escala_y=0.4)
         self.campos("SpriteRenderer", ordem=6, receber_luz=False)
@@ -133,7 +141,7 @@ class MontadorNavinha(Montador):
         self.comp("Luz2D", cor=(1, 0.3, 0.25, 1), intensidade=1.0, raio=75)
         self.prefab("tiro_inimigo")
 
-        self.vazio("explosao", 450, 300)
+        self.vazio("explosao", 640, 360)
         self.comp("EmissorParticulas", imagem="Assets/Sprites/Efeitos/star1.png", rajada=36, taxa=0,
                   emitindo=False, vida=0.7, velocidade=170, velocidade_variacao=0.8, tamanho_inicial=1.5,
                   tamanho_final=0.1, cor_inicial=(1, 0.85, 0.35, 1), cor_final=(1, 0.15, 0, 0), arrasto=2.5,
@@ -142,7 +150,7 @@ class MontadorNavinha(Montador):
         self.comp("Luz2D", cor=(1, 0.6, 0.25, 1), intensidade=2.6, raio=300, raio_interno=0.15, apagar_em=0.6)
         self.prefab("explosao")
 
-        self.vazio("faisca", 450, 300)
+        self.vazio("faisca", 640, 360)
         self.comp("EmissorParticulas", imagem="Assets/Sprites/Efeitos/star1.png", rajada=6, taxa=0,
                   emitindo=False, vida=0.25, velocidade=140, tamanho_inicial=0.6, tamanho_final=0.1,
                   cor_inicial=(0.6, 0.9, 1, 1), cor_final=(0.6, 0.9, 1, 0), camada_desenho="Frente", camada=7,
@@ -155,21 +163,32 @@ class MontadorNavinha(Montador):
         self.nave_inimiga("meteoro", "meteorBrown_big1.png", 44, escala=0.6, vida_visual=1.2)
         self.nave_inimiga("pedrinha", "meteorBrown_small1.png", 13, escala=0.9, vida_visual=0.5)
         self.nave_inimiga("chefe", "ufoRed.png", 44, escala=1.5, vida_visual=3.0)
+        self.nave_inimiga("drone", "enemyBlack3.png", 34, escala=0.42)
+        self.nave_inimiga("cacador", "enemyGreen1.png", 38)
+        self.nave_inimiga("minador", "enemyBlue2.png", 40, vida_visual=1.2)
+        self.nave_inimiga("mina", "meteorGrey_small2.png", 15, escala=0.9, vida_visual=0.6)
+        self.nave_inimiga("mae", "ufoGreen.png", 44, escala=1.9, vida_visual=3.5)
+        self.nave_inimiga("escudeiro", "enemyRed4.png", 42, escala=0.62, vida_visual=1.4)
+        self.nave_inimiga("torreta", "enemyBlack5.png", 40, escala=0.6, vida_visual=1.3)
+        self.nave_inimiga("meteoro_cinza", "meteorGrey_big1.png", 46, escala=0.68, vida_visual=1.4)
+        self.nave_inimiga("imperador", "ufoYellow.png", 44, escala=2.2, vida_visual=4.0)
         self.item("item_arma", "powerupBlue_bolt.png", "arma")
         self.item("item_escudo", "powerupGreen_shield.png", "escudo")
         self.item("item_vida", "pill_red.png", "vida")
         self.item("item_pontos", "star_gold.png", "pontos")
+        self.item("item_bomba", "powerupRed_star.png", "bomba")
+        self.item("item_drone", "powerupYellow_bolt.png", "drone")
 
         print("4. cena da fase")
         self.selecionar("Câmera")
-        self.campos("Transform", x=450, y=300)
+        self.campos("Transform", x=640, y=360)
         self.campos("CameraPrincipal", cor_fundo=(0, 0, 0, 1))
         app._enquadrar_camera_inicial()
         self.fundo("darkPurple.png", -45)
-        self.vazio("Luz ambiente", 450, 300)            # o espaço fica escuro; o resto vem das luzes
+        self.vazio("Luz ambiente", 640, 360)            # o espaço fica escuro; o resto vem das luzes
         self.comp("Luz2D", tipo="global", cor=(0.55, 0.5, 0.9, 1), intensidade=0.5)
 
-        self.sprite("playerShip1_blue.png", 450, 80, "Jogador", "Sprites", "Naves")
+        self.sprite("playerShip1_blue.png", 640, 90, "Jogador", "Sprites", "Naves")
         self.campos("GameObject", tag="jogador")
         self.campos("Transform", escala_x=0.5, escala_y=0.5)
         self.campos("SpriteRenderer", ordem=5)
@@ -215,12 +234,12 @@ class MontadorNavinha(Montador):
         assert not (app.projeto.raiz / "Assets/Cenas/Principal.cena").exists()
         r.menu("Arquivo", "Nova cena")
         self.selecionar("Câmera")
-        self.campos("Transform", x=450, y=300)
+        self.campos("Transform", x=640, y=360)
         self.campos("CameraPrincipal", cor_fundo=(0, 0, 0, 1))
         self.fundo("black.png", -25)
-        self.vazio("Luz ambiente", 450, 300)
+        self.vazio("Luz ambiente", 640, 360)
         self.comp("Luz2D", tipo="global", cor=(0.6, 0.55, 0.9, 1), intensidade=0.55)
-        self.sprite("playerShip1_blue.png", 450, 150, "Nave", "Sprites", "Naves")
+        self.sprite("playerShip1_blue.png", 640, 180, "Nave", "Sprites", "Naves")
         self.comp("Luz2D", cor=(0.55, 0.75, 1, 1), intensidade=1.4, raio=320)
         self.campos("Transform", escala_x=0.8, escala_y=0.8)
         self.filho("Nave", "Fogo")
@@ -245,7 +264,7 @@ class MontadorNavinha(Montador):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     fonte = Path(args[0]) if args else RAIZ / "assets" / "navinha_fonte"
-    m = MontadorNavinha(DESTINO, "Navinha", fonte, largura=900, altura=600, ver="--ver" in sys.argv)
+    m = MontadorNavinha(DESTINO, "Navinha", fonte, largura=1280, altura=720, ver="--ver" in sys.argv)
     try:
         for e in m.montar():
             print("ERRO NO CONSOLE:", e)

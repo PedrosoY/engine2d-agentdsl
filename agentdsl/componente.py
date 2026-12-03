@@ -29,8 +29,9 @@ class ServicoAgentes(Componente):
     """Roda os agentes de um arquivo .agt. Num projeto: um objeto com este componente,
     campo ``arquivo`` = "Assets/Agentes/x.agt". Ações extras vêm dos scripts (@acao_dsl)."""
 
-    CAMPOS = {"arquivo": "str"}
+    CAMPOS = {"arquivo": "str", "intencoes": "bool"}
     arquivo = ""
+    intencoes = False      # True: ações que levam tempo pausam o plano (modo com intenções, como no Jason)
     MENU = "AgentDSL"
 
     def __init__(self, fonte: str | None = None, acoes_jogo: dict | None = None,
@@ -64,7 +65,7 @@ class ServicoAgentes(Componente):
         acoes = {**ACOES_ENGINE, **{n: a for n, (a, _) in self.acoes_jogo.items()}}
         try:
             self.sis = SistemaAgentes(self.fonte, ambiente=self, acoes=acoes, percepcoes=self.percepcoes,
-                                      alvos=self.alvos, arquivo=self.arquivo or "<fonte>")
+                                      alvos=self.alvos, arquivo=self.arquivo or "<fonte>", intencoes=self.intencoes)
         except ErroCompilacao as e:
             self.erros = [d.formatar(self.fonte, self.arquivo or "<fonte>") for d in e.diagnosticos]
             raise
@@ -90,7 +91,7 @@ class ServicoAgentes(Componente):
         acoes = {**ACOES_ENGINE, **{n: a for n, (a, _) in self.acoes_jogo.items()}}
         try:
             sis = SistemaAgentes(fonte, ambiente=self, acoes=acoes, percepcoes=self.percepcoes,
-                                 alvos=self.alvos, arquivo=self.arquivo or "<fonte>")
+                                 alvos=self.alvos, arquivo=self.arquivo or "<fonte>", intencoes=self.intencoes)
         except ErroCompilacao as e:
             return None, e.diagnosticos
         return sis, sis.avisos
@@ -244,7 +245,7 @@ class ServicoAgentes(Componente):
     def executar(self, agente, nome: str, args: list) -> None:
         corpo = agente.corpo
         if nome in self.acoes_jogo:
-            self.acoes_jogo[nome][1](corpo, agente, *args)
+            return self.acoes_jogo[nome][1](corpo, agente, *args)
         elif nome == "temporizador":
             self.temporizadores.append([float(args[0]), agente, _nome(args[1])])
         elif nome == "invocar":

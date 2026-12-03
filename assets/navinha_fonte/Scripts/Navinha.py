@@ -3,9 +3,16 @@ import json
 import random
 from pathlib import Path
 
-# Área onde a batalha acontece (o resto da tela são os painéis do placar).
-ESQUERDA, DIREITA, BAIXO, CIMA = 180.0, 720.0, 0.0, 600.0
+# Área onde a batalha acontece (o resto da tela são os painéis do placar). A tela tem 1280 x 720.
+ESQUERDA, DIREITA, BAIXO, CIMA = 220.0, 1060.0, 0.0, 720.0
 CENTRO_X = (ESQUERDA + DIREITA) / 2
+
+# Os três setores da campanha: nome, fundo e a cor da luz ambiente.
+SETORES = {
+    1: ("Cinturão de Asteroides", "Assets/Sprites/Fundos/darkPurple.png", (0.55, 0.5, 0.9, 1)),
+    2: ("Nebulosa", "Assets/Sprites/Fundos/blue.png", (0.35, 0.6, 0.95, 1)),
+    3: ("Fortaleza", "Assets/Sprites/Fundos/purple.png", (0.85, 0.45, 0.55, 1)),
+}
 
 SONS = {
     "laser": "Assets/Sons/sfx_laser1.ogg",

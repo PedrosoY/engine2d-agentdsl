@@ -1,26 +1,30 @@
-"""A nave do jogador: anda com WASD/setas, atira segurando Espaço (ou Z) e pega itens.
+"""A nave do jogador: anda com WASD/setas, atira segurando Espaço (ou Z), solta bomba com X e pega itens.
 
 Filhos esperados no objeto (montados no editor): "Escudo" (sprite do escudo, começa desligado)
 e "Fogo" (EmissorParticulas da turbina).
 """
 import math
 
-from engine2d import Componente
+from engine2d import Componente, SpriteRenderer
 
 import Navinha as N
 
 
 class Jogador(Componente):
     CAMPOS = {"velocidade": "float", "vidas": "int", "intervalo_tiro": "float", "velocidade_tiro": "float",
-              "nivel_arma": "int", "invencivel_ao_levar_dano": "float"}
+              "nivel_arma": "int", "invencivel_ao_levar_dano": "float", "bombas": "int"}
     velocidade = 330.0
     vidas = 3
     intervalo_tiro = 0.16
     velocidade_tiro = 760.0
     nivel_arma = 1                  # 1 a 4: quantos tiros saem de uma vez
     invencivel_ao_levar_dano = 2.0
+    bombas = 1                      # X: limpa os tiros da tela e machuca todos os inimigos
 
     MAX_ARMA = 4
+    MAX_BOMBAS = 3
+    MAX_DRONES = 2
+    IMAGEM_DRONE = "Assets/Sprites/Naves/playerShip2_blue.png"
 
     def iniciar(self):
         self.recarga = 0.0
@@ -31,6 +35,7 @@ class Jogador(Componente):
         self.obj_escudo = next((f for f in self.gameobject.filhos if f.nome == "Escudo"), None)
         self.fogo = next((f for f in self.gameobject.filhos if f.nome == "Fogo"), None)
         self._piscar = 0.0
+        self.drones = []             # naves ajudantes (filhas do jogador) que atiram junto
 
     # --- controle ---------------------------------------------------------------------------
     def atualizar(self, dt):
@@ -44,6 +49,8 @@ class Jogador(Componente):
         t.x = min(max(t.x + dx * v * dt, N.ESQUERDA + 26), N.DIREITA - 26)
         t.y = min(max(t.y + dy * v * dt, N.BAIXO + 24), N.CIMA - 40)
         self.recarga -= dt
+        if ent.tecla_baixou("x") or ent.tecla_baixou("b"):
+            self.bomba()
         if (ent.tecla("space") or ent.tecla("z")) and self.recarga <= 0:
             self.atirar()
             self.recarga = self.intervalo_tiro
@@ -71,6 +78,9 @@ class Jogador(Componente):
                    4: [(-6, 0), (6, 0), (-14, 12), (14, -12)]}
         for desloc, ang in padroes[n]:
             self._tiro(x + desloc, y + 30, 90 + ang)
+        for d in self.drones:                       # cada drone dá um tiro reto
+            dx, dy = d.transform.posicao_mundo
+            self._tiro(dx, dy + 16, 90)
         N.tocar(self.cena, "laser", 0.35)
 
     def _tiro(self, x, y, angulo):
@@ -79,6 +89,44 @@ class Jogador(Componente):
         rb = tiro.obter("CorpoRigido")
         rb.vx = math.cos(math.radians(angulo)) * self.velocidade_tiro
         rb.vy = math.sin(math.radians(angulo)) * self.velocidade_tiro
+
+    # --- bomba e drones -------------------------------------------------------------------
+    def bomba(self):
+        if self.bombas <= 0 or not self.vivo:
+            return
+        self.bombas -= 1
+        x, y = self.transform.posicao_mundo
+        for go in list(self.cena.com_tag("tiro")):          # some com os tiros inimigos
+            tiro = go.obter("Tiro")
+            if tiro is not None and not tiro.do_jogador:
+                go.destruir()
+        for go in list(self.cena.com_tag("inimigo")):       # e machuca todo mundo (o agente decide)
+            corpo = go.obter("ComportamentoAgente")
+            if corpo is not None and getattr(corpo, "ag", None) is not None:
+                corpo.pulsar("atingido", (8,))
+        N.explosao(self.cena, x, y + 120, 2.6)
+        self.motor.tremer(14, 0.6)
+        self.invencivel = max(self.invencivel, 1.0)
+        h = N.hud(self.cena)
+        if h:
+            h.mensagem_curta("BOMBA!")
+
+    def ganhar_drone(self):
+        if len(self.drones) >= self.MAX_DRONES:
+            return False
+        lado = -1 if len(self.drones) == 0 or self.drones[0].transform.x > 0 else 1
+        esc = 0.28 / max(0.01, self.transform.escala_x)      # filho: a escala é relativa à do jogador
+        go = self.cena.criar("Drone", lado * 100, -20, pai=self.gameobject, escala=esc,
+                             componentes=[SpriteRenderer(imagem=self.IMAGEM_DRONE, ordem=5)])
+        self.drones.append(go)
+        return True
+
+    def perder_drone(self):
+        if self.drones:
+            go = self.drones.pop()
+            x, y = go.transform.posicao_mundo
+            N.explosao(self.cena, x, y, 0.5, som=False)
+            go.destruir()
 
     # --- dano e itens ---------------------------------------------------------------------
     def levar_dano(self):
@@ -93,6 +141,7 @@ class Jogador(Componente):
             return False
         self.vidas -= 1
         self.nivel_arma = max(1, self.nivel_arma - 1)
+        self.perder_drone()
         N.explosao(self.cena, x, y, 0.8)
         self.motor.tremer(10, 0.4)                     # levou dano: a tela treme forte
         if self.vidas <= 0:
@@ -108,7 +157,7 @@ class Jogador(Componente):
         N.explosao(self.cena, x, y, 2.2)
         if self.render is not None:
             self.render.visivel = False
-        for f in (self.fogo, self.obj_escudo):
+        for f in (self.fogo, self.obj_escudo, *self.drones):
             if f is not None:
                 f.ativo = False
         h = N.hud(self.cena)
@@ -129,6 +178,21 @@ class Jogador(Componente):
         elif tipo == "escudo":
             self.escudo = 10.0
             texto = "Escudo!"
+        elif tipo == "bomba":
+            if self.bombas < self.MAX_BOMBAS:
+                self.bombas += 1
+                texto = "+1 bomba (X)"
+            else:
+                texto = "Bombas no máximo: +500"
+                if h:
+                    h.somar(500)
+        elif tipo == "drone":
+            if self.ganhar_drone():
+                texto = "Drone ajudante!"
+            else:
+                texto = "Drones no máximo: +500"
+                if h:
+                    h.somar(500)
         elif tipo == "vida":
             self.vidas = min(5, self.vidas + 1)
             texto = "Vida extra!"

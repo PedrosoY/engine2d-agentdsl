@@ -1,0 +1,5 @@
+configuracao,ms_medio,ms_p50,ms_p95,ms_p99,fps_medio
+sem sombra,6.1,5.98,7.95,8.97,163.8
+z-pass,12.28,12.02,16.02,22.58,81.5
+z-fail,17.23,16.93,21.25,27.88,58.0
+z-fail sem culling,18.72,18.01,22.81,47.26,53.4

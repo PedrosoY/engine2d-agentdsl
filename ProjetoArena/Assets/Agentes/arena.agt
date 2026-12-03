@@ -238,7 +238,7 @@ agente aura {
     nivel(0).
     +nivel(1) <- aura(80); temporizador(0.5, tique).
     +nivel(N) : N > 1 <- aura(65 + 16 * N).
-    +tique : nivel(N) <- -tique; queimar(3 + 3 * N); temporizador(0.5, tique).
+    +tique : nivel(N) <- -tique; queimar(2 + 2 * N); temporizador(0.5, tique).
 }
 
 // Relâmpago: raios em inimigos aleatórios perto do jogador.

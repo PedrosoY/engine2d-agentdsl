@@ -118,3 +118,28 @@ def test_quebra_de_linha(ed):
     ed._montar_visual(40)
     assert len(ed._linhas_visuais) > 5 and all(b - a <= 40 for _, a, b in ed._linhas_visuais)
     assert "".join(ed.linhas[0][a:b] for _, a, b in ed._linhas_visuais) == ed.linhas[0]
+
+
+def test_mouse_com_posicao_quebrada_nao_trava(ed):
+    """Em tela cheia a posição do mouse vinha com casas decimais (ampliação da tela) e o editor de
+    código travava com "list indices must be integers" ao achar a linha clicada."""
+    ed._montar_visual(80)
+    r = pygame.Rect(0, 0, 600, 300)
+    lin, col = ed._pos_do_mouse(r, 120.6, 37.4, 18, 8)
+    assert isinstance(lin, int) and isinstance(col, int)
+
+
+def test_tela_cheia_converte_o_mouse_para_inteiros():
+    """O motor em tela cheia devolve o mouse em pixels inteiros da tela do jogo."""
+    pytest.importorskip("OpenGL")
+    from engine2d import Motor
+    m = Motor(1280, 720, visivel=False, editor=False, vsync=False)
+    try:
+        m.tamanho_janela = (1920, 1080)       # simula um monitor maior que o jogo (escala 1,5)
+        m._criar_fbo()
+        if m.entrada.converter_mouse is None:
+            pytest.skip("sem FBO neste computador")
+        x, y = m.entrada.converter_mouse((1001, 777))
+        assert (x, y) == (667, 518) and isinstance(x, int) and isinstance(y, int)
+    finally:
+        m.encerrar()

@@ -1,0 +1,32 @@
+CRISTAIS DE AUREL (RPG em 3D com batalhas por turnos)
+
+O Capitão Chifrudo roubou o grande cristal que mantém a ilha de Aurel no céu e se trancou no
+seu castelo, no norte. Tomé (cavaleiro), Lia (maga) e Iara (arqueira) partem da vila para
+recuperá-lo.
+
+Exploração: WASD/setas andam, Q/E giram um pouco a câmera (botão direito arrastando também; a
+roda dá zoom), Enter (ou Espaço) fala com as pessoas e abre baús, Esc abre o menu do grupo. Encostar num monstro começa uma batalha.
+Batalha: setas escolhem, Enter confirma, Esc volta. Atacar, Habilidade (gasta MP), Item,
+Defender e Fugir (não dá para fugir do chefe). Quem cai na batalha não ganha experiência.
+Vila: o Ancião Bento conta a história, a Rosa cuida da pousada (10 de ouro recupera todo mundo)
+e o Teo vende Poção, Éter e Pena de Fênix. Os monstros ficam mais fortes quanto mais ao norte.
+
+Onde está cada coisa:
+- Assets/Scripts/rpg.py         -> o jogo inteiro: exploração, diálogos, loja, pousada,
+                                   batalha por turnos, interface e regras (heróis, habilidades,
+                                   itens, subida de nível)
+- Assets/Agentes/monstros.agt   -> TODOS os monstros em AgentDSL: os números (stats, prêmio,
+                                   imagem) são crenças iniciais e o que cada um faz no turno
+                                   são planos (+meu_turno : contexto <- ações)
+- Assets/Scripts/mapa.py        -> o mapa pintado: chão montado com tiles, casas, árvores,
+                                   cercas, castelo e os fundos pintados (num atlas de texturas)
+- Assets/Sprites/personagens.png -> Kenney Tiny Dungeon (heróis, monstros, baús)
+- Assets/Sprites/vila.png        -> Kenney Tiny Town (chão, casas, árvores, cercas)
+- Assets/Sprites/colored_*.png, castelo.png -> Kenney Background Elements (fundos pintados)
+- Assets/Sons/                  -> efeitos sonoros da Kenney
+
+O 3D por trás do cenário pintado (câmera, sombras por volumes no stencil, frustum culling dos
+pedaços do chão e dos billboards) é o pacote engine2d/tres_d. O projeto.json tem "tipo": "3d": o rodar.py chama a função
+principal() do script em vez de abrir uma cena 2D. Para jogar sem o editor:
+    python jogar.py rpg
+Imagens e sons: Kenney (kenney.nl), licença CC0.

@@ -1,0 +1,4 @@
+// Fase 4: Cada um pede um sabor (janela Todos os robôs)
++!produzir <- perguntar_pedido; !montar; entregar; !produzir.
++!montar : pedido_sabor(S) <- pegar_casquinha; adicionar_sorvete(S).
+-!montar <- jogar_fora; !montar.

@@ -15,6 +15,7 @@ percepcao_dsl("atingido", "num")
 percepcao_dsl("chegou")
 percepcao_dsl("jogador_lado", "atomo")
 percepcao_dsl("inimigos", "num")       # só o diretor: quantos inimigos há na tela
+percepcao_dsl("setor_concluido", "num")  # só o diretor: o chefe do setor N caiu
 alvo_dsl("jogador", "esquerda", "direita", "frente", *N.SONS)
 
 
@@ -141,7 +142,8 @@ def explodir(corpo, agente):
 def soltar_item(corpo, agente, chance):
     if corpo is None or random.uniform(0, 100) >= chance:
         return
-    tipo = random.choices(["arma", "escudo", "vida", "pontos"], weights=[45, 25, 8, 22])[0]
+    tipo = random.choices(["arma", "escudo", "vida", "pontos", "bomba", "drone"],
+                          weights=[38, 20, 7, 18, 9, 8])[0]
     x, y = corpo.transform.posicao_mundo
     corpo.cena.instanciar(f"Assets/Prefabs/item_{tipo}.prefab", x, y)
 
@@ -187,3 +189,33 @@ def vitoria(corpo, agente):
     h = N.hud(agente.sistema.ambiente.cena)
     if h is not None:
         h.vitoria()
+
+
+@acao_dsl("seguir_x", "num", descricao="passa a acompanhar o jogador de lado (velocidade máxima)")
+def seguir_x(corpo, agente, vel):
+    nave = _nave(corpo)
+    if nave is not None:
+        nave.seguir_x(vel)
+
+
+@acao_dsl("serpentear", "num", "num", descricao="desce fazendo curvas (velocidade para baixo, largura da curva)")
+def serpentear(corpo, agente, vel, largura):
+    nave = _nave(corpo)
+    if nave is not None:
+        nave.serpentear(vel, largura)
+
+
+@acao_dsl("setor", "num", descricao="muda o setor: fundo, luz ambiente e o nome no placar")
+def setor(corpo, agente, n):
+    cena = agente.sistema.ambiente.cena
+    go = cena.encontrar("Regras")
+    fase = go.obter("Fase") if go is not None else None
+    if fase is not None:
+        fase.mudar_setor(int(n))
+
+
+@acao_dsl("concluir_setor", "num", descricao="avisa o diretor que o chefe do setor N caiu")
+def concluir_setor(corpo, agente, n):
+    diretor = agente.sistema.agentes.get("diretor")
+    if diretor is not None:
+        diretor.adicionar("setor_concluido", (int(n),))

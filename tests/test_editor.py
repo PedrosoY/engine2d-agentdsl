@@ -379,3 +379,39 @@ def test_robo_arrasta_prop_estatico_da_arena_sem_entrar_no_tilemap(tmp_path):
         assert app.cena.encontrar("Chão").transform.posicao_mundo == (-32.0, 2592.0)   # o chão não andou
     finally:
         r.fechar()
+
+
+@pytest.mark.gpu
+def test_robo_tela_inicial_abre_jogo_e_volta_pelo_menu_arquivo():
+    """Tela inicial: clicar no cartão de um jogo abre o projeto; Arquivo → Voltar para a tela inicial fecha o
+    projeto (perguntando antes se a cena tem alterações) e mostra a tela inicial de novo."""
+    import os
+    os.environ["ENGINE2D_SEM_RECENTES"] = "1"
+    from editor_visual.robo import RoboEditor
+    r = RoboEditor(None)
+    try:
+        app = r.app
+        r.quadros(3)
+        assert app.projeto is None
+        # o cartão da Arena é o 2º; o clique fora do botão "Jogar" abre no editor
+        x0 = 270 + 40
+        largura = app.W - x0 - 40
+        colunas = max(1, min(3, (largura + 20) // 300))
+        cw = (largura - 20 * (colunas - 1)) // colunas
+        r.clicar(x0 + (cw + 20) + 30, 34 + 82 + 32 + 60)
+        assert app.projeto is not None and app.projeto.raiz.name == "ProjetoArena"
+        app.modificado = True                                      # cena com alterações não salvas
+        r.menu("Arquivo", "Voltar para a tela inicial")
+        assert app.dialogo is not None and app.projeto is not None # pergunta antes
+        r.tecla("escape")                                          # Cancelar: continua no projeto
+        assert app.projeto is not None
+        r.menu("Arquivo", "Voltar para a tela inicial")
+        r.tecla("return")                                          # OK: descarta e volta
+        r.quadros(2)
+        assert app.projeto is None and app.cena is None
+        r.clicar(x0 + 30, 34 + 82 + 32 + 60)                       # abre outro (Coletor de Moedas)
+        assert app.projeto.raiz.name == "ProjetoExemplo"
+        r.tecla("h", mods=("ctrl", "shift"))                       # atalho
+        assert app.projeto is None
+    finally:
+        r.fechar()
