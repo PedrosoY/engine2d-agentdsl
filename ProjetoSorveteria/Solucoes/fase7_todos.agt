@@ -1,0 +1,10 @@
+// Fase 7: Memória (janela Todos os robôs)
+feitos(0).
++!produzir <- perguntar_pedido; !montar; !cobrir; entregar; !produzir.
+-!produzir <- jogar_fora; !produzir.
++!montar : feitos(N) & N >= 3 <- limpar; -+feitos(0); !montar.
++!montar : pedido_sabor(S) & feitos(N) <- pegar_casquinha; adicionar_sorvete(S);
+    -+feitos(N + 1).
+-!montar <- jogar_fora; !montar.
++!cobrir : pedido_cobertura(C) <- adicionar_cobertura(C).
++!cobrir : nao pedido_cobertura(_) <- verdadeiro.

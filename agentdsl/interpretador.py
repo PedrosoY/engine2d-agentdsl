@@ -181,6 +181,7 @@ class Agente:
         self.log: deque = deque(maxlen=8)
         self.intencoes: list[Intencao] = []      # só no modo com intenções
         self.intencao_atual: Intencao | None = None
+        self.origens: dict[tuple, str] = {}     # crença → agente que a contou (contar)
         self.planos = sistema._planos_por_modelo.get(decl.nome)
         if self.planos is None:   # índice evento → planos, compartilhado entre instâncias
             self.planos = {}
@@ -203,6 +204,7 @@ class Agente:
         if c not in self.crencas:
             return False
         self.crencas.discard(c)
+        self.origens.pop(c, None)
         self.fila.append(("-", c))
         return True
 
@@ -210,6 +212,36 @@ class Agente:
         """Novo objetivo (+!nome) ou falha de um objetivo (-!nome). Objetivos não são crenças:
         só entram na fila de eventos."""
         self.fila.append((op, (nome, tuple(args))))
+
+    # --- comunicação: mexer na mente de outro agente --------------------------
+    def _comunicar(self, acao: A.AcaoComunicacao, s: dict) -> bool:
+        """contar / desmentir / pedir. Devolve False se o destino não existe."""
+        destino = avaliar(acao.destino, s)
+        nome_dest = destino.nome if isinstance(destino, Simbolo) else str(destino)
+        lit = acao.literal
+        vals = tuple(avaliar(a, s) for a in lit.args)
+        alvos = ([a for a in self.sistema.todos() if a is not self and a.vivo] if nome_dest == "todos"
+                 else [a for a in [self.sistema.encontrar(nome_dest)] if a is not None])
+        texto_lit = formatar_crenca((lit.nome, vals))
+        if not alvos:
+            self.sistema.registrar(self, f"{acao.ato}: o agente '{nome_dest}' não existe", tipo="erro")
+            return False
+        self.sistema.stats["mensagens"] = self.sistema.stats.get("mensagens", 0) + len(alvos)
+        for alvo in alvos:
+            if acao.ato == "contar":
+                alvo.adicionar(lit.nome, vals)
+                alvo.origens[(lit.nome, vals)] = self.nome
+                verbo = "contou"
+            elif acao.ato == "desmentir":
+                alvo.remover(lit.nome, vals)
+                verbo = "desmentiu"
+            else:
+                alvo.objetivo(lit.nome, vals)
+                verbo = "pediu"
+            alvo.log.append(f"{self.nome} {verbo}: {'!' if acao.ato == 'pedir' else ''}{texto_lit}")
+        self.sistema.registrar(self, f"{verbo} a {nome_dest}: {'!' if acao.ato == 'pedir' else ''}{texto_lit}",
+                               tipo="mensagem")
+        return True
 
     def acredita(self, nome: str, *args) -> bool:
         return (nome, tuple(args)) in self.crencas
@@ -298,7 +330,9 @@ class Agente:
                 if hook is None or not hook(self, acao.literal.nome, vals):
                     self.objetivo(acao.literal.nome, vals)
                 continue
-            if isinstance(acao, A.AcaoCrenca):
+            if isinstance(acao, A.AcaoComunicacao):
+                self._comunicar(acao, s)
+            elif isinstance(acao, A.AcaoCrenca):
                 self._mudar_crenca(acao, s)
             else:
                 vals = [avaliar(a, s) for a in acao.args]
@@ -411,6 +445,9 @@ class Agente:
                 return
             self.sistema.registrar(self, f"+!{formatar_crenca((nome, vals))} -> plano linha {plano.pos.linha}")
             it.quadros.append(Quadro(plano.acoes, s, objetivos))
+        elif isinstance(acao, A.AcaoComunicacao):
+            if not self._comunicar(acao, q.s):
+                self._falhar(it, "destino")
         elif isinstance(acao, A.AcaoCrenca):
             self._mudar_crenca(acao, q.s)
         else:
@@ -477,7 +514,7 @@ class SistemaAgentes:
         self.arquivo = arquivo
         self.ambiente = ambiente or AmbienteRegistro()
         self.max_eventos = max_eventos_por_passo
-        self.stats = {"eventos": 0, "planos": 0, "acoes": 0}
+        self.stats = {"eventos": 0, "planos": 0, "acoes": 0, "mensagens": 0}
         self.log: deque = deque(maxlen=200)
         self.ao_registrar = None
 
@@ -515,6 +552,13 @@ class SistemaAgentes:
         ag.vivo = False
         if ag in self.instancias:
             self.instancias.remove(ag)
+
+    def encontrar(self, nome: str) -> Agente | None:
+        """Agente vivo com esse nome (único ou instância de modelo)."""
+        ag = self.agentes.get(nome)
+        if ag is not None and ag.vivo:
+            return ag
+        return next((a for a in self.instancias if a.nome == nome and a.vivo), None)
 
     def todos(self) -> list[Agente]:
         return list(self.agentes.values()) + self.instancias

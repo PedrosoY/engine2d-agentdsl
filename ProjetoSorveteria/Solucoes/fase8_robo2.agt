@@ -1,0 +1,6 @@
+// Fase 8: Linha de produção (janela robo2)
++pronto <- -pronto; !finalizar.
++!finalizar <- pegar_da_bancada; !cobrir; entregar.
+-!finalizar <- jogar_fora.
++!cobrir : pedido_cobertura(C) <- adicionar_cobertura(C).
++!cobrir <- verdadeiro.

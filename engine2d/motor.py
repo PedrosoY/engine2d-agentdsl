@@ -87,6 +87,8 @@ class Motor:
         self._tremor = [0.0, 0.0, 1.0]           # força, tempo que falta, duração
         self.mostrar_estatisticas = False         # F3 liga/desliga o painel
         self.tecla_estatisticas = "f3"            # um jogo que já usa o F3 pode trocar
+        # painéis de depuração ligados por tecla (ex.: F2 = mentes dos agentes, registrado pela AgentDSL)
+        self.paineis: dict[str, object] = {}       # tecla -> objeto com .visivel e .desenhar(ui)
         self._fps_janela = deque()
         self._eventos_ant = (time.perf_counter(), 0)
         self._eventos_por_s = 0.0
@@ -263,6 +265,10 @@ class Motor:
         import random
         return random.uniform(-k, k), random.uniform(-k, k)
 
+    def registrar_painel(self, tecla: str, painel) -> None:
+        """Um painel que a tecla liga e desliga (``painel.visivel``, ``painel.desenhar(ui)``)."""
+        self.paineis[tecla] = painel
+
     # --- painel de estatísticas (F3) ---------------------------------------------------------
     def _desenhar_estatisticas(self, ui, dt):
         """F3 em qualquer jogo: o que a engine está fazendo neste quadro."""
@@ -334,6 +340,11 @@ class Motor:
         if ed is not None:
             ed.desenhar(self.ui)
         self.ui.desenhar_tardias()
+        for tecla, painel in list(self.paineis.items()):
+            if self.entrada.tecla_baixou(tecla):
+                painel.visivel = not painel.visivel
+            if painel.visivel:
+                painel.desenhar(self.ui)
         self.ui.desenhar_sobreposicoes()
         self.ui.desenhar_dicas()
         if self.tecla_estatisticas and self.entrada.tecla_baixou(self.tecla_estatisticas):

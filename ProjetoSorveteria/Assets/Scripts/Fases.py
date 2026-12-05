@@ -8,6 +8,11 @@ MONTAR = ("+!montar : pedido_sabor(S) <- pegar_casquinha; adicionar_sorvete(S).\
           "-!montar <- jogar_fora; !montar.")
 COBRIR = ("+!cobrir : pedido_cobertura(C) <- adicionar_cobertura(C).\n"
           "+!cobrir : nao pedido_cobertura(_) <- verdadeiro.")
+FAZER_COMANDA = ("+!fazer(N, S, C) <- pegar_casquinha; adicionar_sorvete(S); !cobrir(C); entregar_para(N).\n"
+                 "-!fazer(N, S, C) : esperando(N) <- jogar_fora; !fazer(N, S, C).\n"
+                 "-!fazer(_N, _S, _C) <- jogar_fora.\n"
+                 "+!cobrir(nada) <- verdadeiro.\n"
+                 "+!cobrir(C) <- adicionar_cobertura(C).")
 PRODUZIR_COMPLETO = ("+!produzir <- perguntar_pedido; !montar; !cobrir; entregar; !produzir.\n"
                      "-!produzir <- jogar_fora; !produzir.\n"
                      + MONTAR + "\n" + COBRIR)
@@ -19,7 +24,7 @@ def fase(titulo, licao, objetivo, solucao, inicial=None, **kw):
             "estacoes": ["armazem", "maquina", "balcao"], "robos": 1, "sabores": ["creme"],
             "coberturas": [], "chance_cobertura": 0.0, "falhas": {}, "chegada": (5.0, 8.0),
             "paciencia": 70.0, "max_fila": 5, "maquina_entope": 0, "estrelas": (60, 120),
-            "comandos": ""}
+            "comandos": "", "comandas": False, "maquina_trava": False}
     base.update(kw)
     return base
 
@@ -28,7 +33,8 @@ FASES = [
     fase("O primeiro sorvete",
          "Os robôs não são controlados pelo teclado: você escreve o PROGRAMA deles.\n"
          "+!comecar é um OBJETIVO. Depois do <- vêm os comandos, separados por ; e com . no fim.\n"
-         "Executar faz cada robô começar pelo primeiro objetivo da janela.\n"
+         "Executar faz cada robô começar pelo objetivo principal da janela (um +! que nenhum outro plano "
+         "chama).\n"
          "Para vender: pergunte o pedido no balcão, pegue uma casquinha, ponha sorvete de creme "
          "e entregue.",
          {"vendas": 1},
@@ -102,25 +108,6 @@ FASES = [
          falhas={"pegar_casquinha": 0.1}, chegada=(3.0, 5.0), paciencia=40.0, estrelas=(70, 85),
          comandos="vários agentes com o mesmo programa"),
 
-    fase("Linha de produção",
-         "Agora cada robô tem a SUA janela. O robo1 monta a base, deixa na bancada e manda um recado "
-         "com avisar(robo2, pronto).\n"
-         "O robo2 não tem objetivo inicial: ele REAGE ao evento +recado(pronto), pega da bancada, "
-         "cobre e entrega. O pedido viaja junto com o sorvete.\n"
-         "Recados que chegam com o robo2 ocupado esperam a vez.",
-         {"vendas": 12, "tempo": 150},
-         {"robo1": "+!produzir <- perguntar_pedido; !montar; deixar_na_bancada; avisar(robo2, pronto);\n"
-                   "    !produzir.\n"
-                   "-!produzir <- jogar_fora; !produzir.\n" + MONTAR,
-          "robo2": "+recado(pronto) <- pegar_da_bancada; !cobrir; entregar.\n"
-                   "+!cobrir : pedido_cobertura(C) <- adicionar_cobertura(C).\n"
-                   "+!cobrir <- verdadeiro."},
-         {"robo1": PRODUZIR_COMPLETO, "robo2": "+recado(pronto) <- dancar."},
-         estacoes=["armazem", "maquina", "bancada", "coberturas", "balcao"], robos=2,
-         sabores=["creme", "chocolate", "misto"], coberturas=["granulado", "cereja"], chance_cobertura=0.8,
-         falhas={"pegar_casquinha": 0.1}, chegada=(3.5, 5.5), paciencia=45.0, estrelas=(110, 135),
-         comandos="deixar_na_bancada · pegar_da_bancada · avisar(robo, recado) · +recado(R)"),
-
     fase("Memória",
          "A máquina ENTOPE a cada 3 sorvetes e precisa de limpar. O robô não percebe isso: ele precisa "
          "LEMBRAR.\n"
@@ -139,6 +126,86 @@ FASES = [
          estacoes=["armazem", "maquina", "coberturas", "balcao"], sabores=["creme", "chocolate", "misto"],
          coberturas=["granulado", "cereja"], chance_cobertura=0.5, falhas={"pegar_casquinha": 0.1},
          maquina_entope=3, estrelas=(130, 200), comandos="crenças próprias · -+crenca · limpar · N >= 3"),
+
+    fase("Linha de produção",
+         "Agora cada robô tem a SUA janela. O robo1 monta a base, deixa na bancada e CONTA ao robo2: "
+         "contar(robo2, pronto) coloca a crença pronto na cabeça do robo2.\n"
+         "O robo2 não tem objetivo inicial: ele REAGE ao evento +pronto. Uma crença que ele já tem não gera "
+         "evento de novo, então ele apaga o recado assim que lê (-pronto).\n"
+         "O pedido viaja junto com o sorvete.",
+         {"vendas": 12, "tempo": 150},
+         {"robo1": "+!produzir <- perguntar_pedido; !montar; deixar_na_bancada; contar(robo2, pronto);\n"
+                   "    !produzir.\n"
+                   "-!produzir <- jogar_fora; !produzir.\n" + MONTAR,
+          "robo2": "+pronto <- -pronto; !finalizar.\n"
+                   "+!finalizar <- pegar_da_bancada; !cobrir; entregar.\n"
+                   "-!finalizar <- jogar_fora.\n"
+                   "+!cobrir : pedido_cobertura(C) <- adicionar_cobertura(C).\n"
+                   "+!cobrir <- verdadeiro."},
+         {"robo1": PRODUZIR_COMPLETO, "robo2": "+pronto <- dancar."},
+         estacoes=["armazem", "maquina", "bancada", "coberturas", "balcao"], robos=2,
+         sabores=["creme", "chocolate", "misto"], coberturas=["granulado", "cereja"], chance_cobertura=0.8,
+         falhas={"pegar_casquinha": 0.1}, chegada=(3.5, 5.5), paciencia=45.0, estrelas=(110, 135),
+         comandos="contar(robo, crença) · deixar_na_bancada · pegar_da_bancada · -crença"),
+
+    fase("Atendente e sorveteiro",
+         "O robo1 agora só ATENDE: perguntar_pedido dá ao cliente uma senha e o robo1 percebe "
+         "anotou(N, S, C): senha, sabor e cobertura (nada = sem cobertura).\n"
+         "O robo2 fica na cozinha e não vê os clientes: ele só sabe o que o robo1 CONTAR. Mande a comanda "
+         "inteira com contar(robo2, pedido(N, S, C)); o robo2 faz e leva com entregar_para(N).\n"
+         "Se o cliente N foi embora, esperando(N) deixa de valer: aí é só jogar fora.",
+         {"vendas": 8},
+         {"robo1": "+!atender <- perguntar_pedido; !passar; !atender.\n"
+                   "+!passar : anotou(N, S, C) <- contar(robo2, pedido(N, S, C)).",
+          "robo2": "+pedido(N, S, C) <- -pedido(N, S, C); !fazer(N, S, C).\n" + FAZER_COMANDA},
+         {"robo1": "+!atender <- perguntar_pedido; !atender.",
+          "robo2": "+pedido(N, S, C) <- imprimir(\"o robo1 contou: senha\", N, S, C)."},
+         estacoes=["armazem", "maquina", "coberturas", "balcao"], robos=2, comandas=True,
+         sabores=["creme", "chocolate", "misto"], coberturas=["granulado", "cereja"], chance_cobertura=0.5,
+         falhas={"pegar_casquinha": 0.1}, chegada=(5.0, 8.0), paciencia=80.0, estrelas=(75, 100),
+         comandos="anotou(N, S, C) · contar(robo2, pedido(N, S, C)) · entregar_para(N) · esperando(N)"),
+
+    fase("O zelador",
+         "A máquina entope a cada 3 sorvetes, mas o robo1 não quer parar de trabalhar para limpar.\n"
+         "pedir(robo2, limpar_maquina) dá ao robo2 o OBJETIVO limpar_maquina: aparece o evento "
+         "+!limpar_maquina na cabeça dele. O robo1 não espera, segue trabalhando.\n"
+         "Nesta fase a máquina entupida só falha (não zera as vendas).",
+         {"vendas": 9},
+         {"robo1": "feitos(0).\n"
+                   "+!produzir <- perguntar_pedido; !montar; !cobrir; entregar; !produzir.\n"
+                   "-!produzir <- jogar_fora; !produzir.\n"
+                   "+!montar : feitos(N) & N >= 3 <- pedir(robo2, limpar_maquina); -+feitos(0); !montar.\n"
+                   "+!montar : pedido_sabor(S) & feitos(N) <- pegar_casquinha; adicionar_sorvete(S);\n"
+                   "    -+feitos(N + 1).\n"
+                   "-!montar <- jogar_fora; !montar.\n" + COBRIR,
+          "robo2": "+!limpar_maquina <- limpar."},
+         {"robo1": PRODUZIR_COMPLETO, "robo2": "+!limpar_maquina <- dancar."},
+         estacoes=["armazem", "maquina", "coberturas", "balcao"], robos=2, maquina_entope=3, maquina_trava=True,
+         sabores=["creme", "chocolate", "misto"], coberturas=["granulado", "cereja"], chance_cobertura=0.5,
+         falhas={"pegar_casquinha": 0.1}, estrelas=(90, 120),
+         comandos="pedir(robo, objetivo) · +!objetivo vindo de outro agente"),
+
+    fase("A equipe",
+         "Dois sorveteiros, robo2 e robo3, com o MESMO programa (janela Todos os robôs). O atendente "
+         "reveza os pedidos entre eles: o destino do contar pode ser uma VARIÁVEL.\n"
+         "vez(robo2) e depois(robo2, robo3) são crenças do atendente: contar(R, ...) manda para quem está "
+         "na vez, e -+vez(R2) passa a vez.\n"
+         "Os clientes chegam rápido: 12 vendas em 1:20. Um sorveteiro sozinho não dá conta.",
+         {"vendas": 12, "tempo": 80},
+         {"robo1": "vez(robo2).\n"
+                   "depois(robo2, robo3).\n"
+                   "depois(robo3, robo2).\n"
+                   "+!atender <- perguntar_pedido; !passar; !atender.\n"
+                   "+!passar : anotou(N, S, C) & vez(R) & depois(R, R2) <- contar(R, pedido(N, S, C));\n"
+                   "    -+vez(R2).",
+          "todos": "+pedido(N, S, C) <- -pedido(N, S, C); !fazer(N, S, C).\n" + FAZER_COMANDA},
+         {"robo1": "+!atender <- perguntar_pedido; !passar; !atender.\n"
+                   "+!passar : anotou(N, S, C) <- contar(robo2, pedido(N, S, C)).",
+          "todos": "+pedido(N, S, C) <- -pedido(N, S, C); !fazer(N, S, C).\n" + FAZER_COMANDA},
+         estacoes=["armazem", "maquina", "coberturas", "balcao"], robos=3, comandas=True,
+         sabores=["creme", "chocolate", "misto"], coberturas=["granulado", "cereja"], chance_cobertura=0.5,
+         falhas={"pegar_casquinha": 0.1}, chegada=(3.0, 5.0), paciencia=70.0, estrelas=(62, 72),
+         comandos="destino em variável: contar(R, ...) · vez(R) · -+vez(R2)"),
 
     fase("A franquia",
          "O GERENTE é um agente sem corpo: não faz sorvete, mas percebe dinheiro(D), preco(robo, P) e "

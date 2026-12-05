@@ -133,6 +133,22 @@ class AcaoExterna:
         return self.nome + (f"({', '.join(map(str, self.args))})" if self.args else "")
 
 
+@dataclass
+class AcaoComunicacao:
+    """Mexe na mente de OUTRO agente (ato de fala):
+    contar(robo2, pronto)    → robo2 passa a acreditar em pronto (evento +pronto nele)
+    desmentir(robo2, pronto) → robo2 deixa de acreditar (evento -pronto)
+    pedir(robo2, limpar)     → robo2 ganha o objetivo limpar (evento +!limpar)
+    O destino é um nome (átomo), uma variável ligada a um nome, ou ``todos`` (todos os outros)."""
+    ato: str         # "contar" | "pedir" | "desmentir"
+    destino: object  # Atomo | Variavel
+    literal: Literal
+    pos: Posicao | None = None
+
+    def __str__(self):
+        return f"{self.ato}({self.destino}, {self.literal})"
+
+
 # --- estrutura do programa -------------------------------------------------
 @dataclass
 class AcaoObjetivo:
@@ -218,7 +234,8 @@ def imprimir_arvore(no, nivel: int = 0) -> str:
             for c in p.contexto:
                 linhas.append(f"{pad}    Contexto {c}")
             for a in p.acoes:
-                tipo = "AcaoCrenca" if isinstance(a, AcaoCrenca) else "Acao"
+                tipo = ("AcaoCrenca" if isinstance(a, AcaoCrenca) else
+                        "Comunicacao" if isinstance(a, AcaoComunicacao) else "Acao")
                 linhas.append(f"{pad}    {tipo} {a}")
         return "\n".join(linhas)
     return pad + str(no)

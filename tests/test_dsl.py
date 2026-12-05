@@ -392,22 +392,27 @@ def test_objetivos_estilo_agentspeak():
     assert not erros and [t.tipo for t in toks].count("EXCLAMACAO") == 3
 
 
-@pytest.mark.parametrize("arquivo", sorted(p.stem for p in (Path(__file__).resolve().parent.parent
-                                                            / "ProjetoSorveteria" / "Solucoes").glob("*.agt")))
-def test_solucoes_da_sorveteria_compilam(arquivo):
-    """As soluções são o conteúdo de UMA janela do jogo: o jogo embrulha em modelo/agente."""
+_SOLUCOES = Path(__file__).resolve().parent.parent / "ProjetoSorveteria" / "Solucoes"
+
+
+@pytest.mark.parametrize("fase", sorted({int(p.stem.split("_")[0][4:]) for p in _SOLUCOES.glob("*.agt")}))
+def test_solucoes_da_sorveteria_compilam(fase):
+    """Cada arquivo é o conteúdo de UMA janela do jogo; como no jogo, as janelas da mesma fase viram um
+    programa só (modelo robo1 {...} modelo robo2 {...}), porque elas conversam (contar / pedir)."""
     from agentdsl.semantica import ACOES_ENGINE
     from engine2d.projeto import ACOES_DSL, ALVOS_DSL, PERCEPCOES_DSL, Projeto, limpar_registros_dsl
-    raiz = Path(__file__).resolve().parent.parent / "ProjetoSorveteria"
+    raiz = _SOLUCOES.parent
     limpar_registros_dsl()
     proj = Projeto(raiz)
     proj.carregar_scripts()
     try:
-        texto = (raiz / "Solucoes" / f"{arquivo}.agt").read_text(encoding="utf-8")
-        alvo = arquivo.split("_", 1)[1]
-        cab = "agente gerente {" if alvo == "gerente" else f"modelo {alvo} {{"
+        partes = []
+        for arq in sorted(_SOLUCOES.glob(f"fase{fase}_*.agt")):
+            alvo = arq.stem.split("_", 1)[1]
+            cab = "agente gerente {" if alvo == "gerente" else f"modelo {alvo} {{"
+            partes.append(cab + "\n" + arq.read_text(encoding="utf-8") + "\n}")
         acoes = {**ACOES_ENGINE, **{n: a for n, (a, _) in ACOES_DSL.items()}}
-        sis = SistemaAgentes(cab + "\n" + texto + "\n}", acoes=acoes, percepcoes=dict(PERCEPCOES_DSL),
+        sis = SistemaAgentes("\n".join(partes), acoes=acoes, percepcoes=dict(PERCEPCOES_DSL),
                              alvos=tuple(ALVOS_DSL), intencoes=True)
         assert not sis.avisos, sis.formatar_avisos()
     finally:

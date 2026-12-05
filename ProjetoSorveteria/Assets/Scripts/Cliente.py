@@ -14,6 +14,7 @@ class Cliente(Componente):
     paciencia = 60.0
     total = 60.0
     anotado_por = None       # nome do robô que anotou o pedido
+    senha = None             # número da comanda (fases com atendente)
     estado = "chegando"      # chegando -> esperando -> saindo
     alvo = None
     humor = ""               # "feliz" | "bravo" (ao sair)
@@ -73,5 +74,9 @@ class Cliente(Componente):
             f = max(0.0, self.paciencia / self.total)
             cor = (110, 220, 120) if f > 0.5 else ((250, 200, 70) if f > 0.25 else (250, 90, 80))
             ui.barra((x - 22, y - 38, 44, 5), f, cor=cor)
+        if self.senha is not None:
+            ui.retangulo((x + w // 2 - 2, y - 80, 24, 15), (255, 236, 150), borda=(90, 70, 30), raio=3)
+            ui.texto(x + w // 2 + 10, y - 73, f"#{self.senha}", 10, ancora="center", negrito=True,
+                     cor=(70, 50, 20), sombra=False)
         if self.anotado_por:
             ui.texto(x, y - 80, self.anotado_por, 10, ancora="center", negrito=True, cor=(255, 240, 160))

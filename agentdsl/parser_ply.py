@@ -12,6 +12,7 @@ from .erros import Diagnostico, ErroCompilacao, Posicao
 reservadas = {
     "agente": "AGENTE", "modelo": "MODELO", "sprite": "SPRITE", "em": "EM",
     "camada": "CAMADA", "nao": "NAO", "verdadeiro": "VERDADEIRO",
+    "contar": "CONTAR", "pedir": "PEDIR", "desmentir": "DESMENTIR",
 }
 
 tokens = [
@@ -375,6 +376,29 @@ def p_acao_objetivo(p):
 def p_acao_externa(p):
     """acao : literal"""
     p[0] = A.AcaoExterna(p[1].nome, p[1].args, p[1].pos)
+
+
+def p_acao_comunicacao(p):
+    """acao : ato ABRE_PAR destino VIRGULA literal FECHA_PAR"""
+    ato, pos = p[1]
+    p[0] = A.AcaoComunicacao(ato, p[3], p[5], pos)
+
+
+def p_ato(p):
+    """ato : CONTAR
+           | PEDIR
+           | DESMENTIR"""
+    p[0] = (p[1], pt(p, 1))
+
+
+def p_destino_nome(p):
+    """destino : IDENT"""
+    p[0] = A.Atomo(p[1], pt(p, 1))
+
+
+def p_destino_variavel(p):
+    """destino : VAR"""
+    p[0] = A.Variavel(p[1], pt(p, 1))
 
 
 def p_literal(p):

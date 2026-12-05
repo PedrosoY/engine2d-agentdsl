@@ -46,8 +46,11 @@ DICAS = [
     "pedido_sabor(S): a variável S recebe o sabor que o cliente pediu.",
     "Dois planos para !cobrir: com cobertura, ou 'nao pedido_cobertura' (verdadeiro = não faz nada).",
     "O mesmo programa em dois agentes: cada robô pergunta e atende o SEU cliente.",
-    "robo1 monta e avisa; robo2 reage ao evento +recado(pronto), cobre e entrega.",
     "feitos(N) é memória: a cada 3 sorvetes o robô limpa a máquina antes de entupir.",
+    "contar(robo2, pronto) põe a crença na mente do robo2, que reage com +pronto (painel Mentes à esquerda).",
+    "O atendente anota a comanda e conta pedido(N, S, C) ao sorveteiro, que entrega para a senha N.",
+    "pedir(robo2, limpar_maquina): o robo1 dá um objetivo ao zelador em vez de parar para limpar.",
+    "contar(R, ...) com R numa crença: o atendente reveza os pedidos entre dois sorveteiros.",
     "O gerente percebe dinheiro(D) e preco(robo, P) e compra robôs sozinho até ter 4.",
 ]
 
@@ -109,10 +112,17 @@ class Piloto:
             yield
         ed.focado = False
 
+    def mostrar_mentes(self, ligar):
+        """Nas fases em que os robôs conversam, abre o painel Mentes (F2) acima da faixa do demo."""
+        painel = self.motor.paineis.get("f2")
+        if painel is not None:
+            painel.area = (8, 54, 372, 594)
+            painel.visivel = ligar
+
     def _roteiro(self, primeira):
         from Fases import FASES, nome_janela
         ui, loja = self.ui, self.loja
-        self.legenda("Fábrica de Sorvete", "9 fases, cada uma ensina uma parte da AgentDSL")
+        self.legenda("Fábrica de Sorvete", f"{len(FASES)} fases, cada uma ensina uma parte da AgentDSL")
         yield from self.esperar(3)
         for i in range(primeira, len(FASES)):
             f = FASES[i]
@@ -129,6 +139,7 @@ class Piloto:
                 if not ui.executar():
                     self.legenda("O programa tem erro", str(ui.erros))
                     return
+                self.mostrar_mentes(any("contar(" in c or "pedir(" in c for c in f["solucao"].values()))
                 while loja.estado == "jogando":
                     yield
                 if loja.estado == "vitoria":
@@ -166,7 +177,7 @@ def criar_painel(piloto):
             ui.texto(r.x + 122, r.y + 18, piloto.titulo, 15, ancora="midleft", negrito=True, sombra=False)
             ui.texto(r.x + 10, r.y + 41, piloto.texto[:110], 13, ancora="midleft", cor=(225, 228, 238),
                      sombra=False)
-            n = 9
+            n = len(DICAS)
             for k in range(n):
                 feito = k < piloto.fase_atual or (k == piloto.fase_atual and piloto.loja.estado == "vitoria")
                 atual = k == piloto.fase_atual
@@ -185,7 +196,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--tela-cheia", action="store_true")
     ap.add_argument("--velocidade", type=float, default=1.0)
-    ap.add_argument("--fase", type=int, default=1, help="fase inicial (1 a 9)")
+    ap.add_argument("--fase", type=int, default=1, help="fase inicial (1 a 12)")
     ap.add_argument("--teste", action="store_true", help="sem janela e no máximo da velocidade (confere o fim)")
     args = ap.parse_args(argv)
     try:
@@ -217,7 +228,7 @@ def main(argv=None):
     motor.carregar_cena(cena)
     motor.passo(1 / 60)
     vel = 16.0 if args.teste else min(VELOCIDADES, key=lambda v: abs(v - args.velocidade))
-    piloto = Piloto(motor, cena, vel, primeira=max(0, min(8, args.fase - 1)))
+    piloto = Piloto(motor, cena, vel, primeira=max(0, min(len(DICAS) - 1, args.fase - 1)))
     cena.criar("Demo", componentes=[criar_painel(piloto)])
     aplicada = None
     motor.rodando = True

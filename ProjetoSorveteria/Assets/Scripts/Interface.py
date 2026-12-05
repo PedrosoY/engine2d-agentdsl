@@ -18,8 +18,12 @@ COR = {"fundo": (24, 26, 34), "painel": (32, 35, 46), "borda": (62, 68, 88), "te
        "fraco": (150, 156, 175), "verde": (80, 190, 110), "vermelho": (200, 80, 80), "amarelo": (250, 210, 90),
        "azul": (110, 170, 250), "barra": (18, 20, 28)}
 COR_LOG = {"erro": (255, 120, 110), "falha": (250, 190, 100), "venda": (140, 230, 150), "print": (150, 200, 255),
+           "mensagem": (215, 170, 255),
            "info": (200, 205, 220)}
-PALAVRAS = ("nao", "verdadeiro", "pronto", "robo")
+PALAVRAS = ("nao", "verdadeiro", "nada", "robo", "todos")
+COMUNICACAO = (("contar(", "contar", "põe uma crença na cabeça de outro robô: contar(robo2, pronto)"),
+               ("pedir(", "pedir", "dá um objetivo a outro robô: pedir(robo2, limpar_maquina)"),
+               ("desmentir(", "desmentir", "tira uma crença de outro robô: desmentir(robo2, pronto)"))
 
 
 def quebrar(fonte, texto, largura):
@@ -127,7 +131,7 @@ class Interface(Componente):
         self.abrir_fase(min(self.loja.i + 1, len(FASES) - 1))
 
     def _sugestoes(self, prefixo, editor):
-        voc = []
+        voc = list(COMUNICACAO)
         for nome, (assin, _) in sorted(ACOES_DSL.items()):
             tem_args = bool(assin.tipos)
             voc.append((nome + ("(" if tem_args else ""), nome, assin.descricao))
@@ -210,9 +214,16 @@ class Interface(Componente):
             if botao(ui, ent, (x, 11, 38, 26), f"x{v}", cor=(70, 120, 85) if sel else (52, 56, 72), livre=livre):
                 self.motor.escala_tempo = float(v)
             x += 42
-        if botao(ui, ent, (W - 236, 11, 110, 26), "Recomeçar", livre=livre):
+        painel = self.motor.paineis.get("f2")
+        if painel is not None:
+            if painel.area is None:
+                painel.area = (8, TOPO + 8, 372, H - TOPO - 16)
+            cor = (96, 70, 130) if painel.visivel else (52, 56, 72)
+            if botao(ui, ent, (976, 11, 82, 26), "Mentes F2", cor=cor, tamanho=13, livre=livre):
+                painel.visivel = not painel.visivel
+        if botao(ui, ent, (W - 216, 11, 96, 26), "Recomeçar", livre=livre):
             self.abrir_fase(loja.i)
-        if botao(ui, ent, (W - 120, 11, 108, 26), "Fases (Esc)", livre=livre):
+        if botao(ui, ent, (W - 116, 11, 104, 26), "Fases (Esc)", livre=livre):
             self.mapa = True
 
     def _painel(self, ui, ent, livre):

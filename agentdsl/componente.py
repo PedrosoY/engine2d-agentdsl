@@ -71,6 +71,13 @@ class ServicoAgentes(Componente):
             raise
         self.sis.ao_registrar = self._log
         self.cena.servicos["agentes"] = self
+        if self.motor is not None and hasattr(self.motor, "registrar_painel"):
+            from .painel_mentes import PainelMentes
+            antigo = self.motor.paineis.get("f2")
+            self.painel = PainelMentes(self)
+            if antigo is not None:            # recarregou a cena: mantém o painel aberto ou fechado
+                self.painel.visivel, self.painel.area = antigo.visivel, antigo.area
+            self.motor.registrar_painel("f2", self.painel)
         self._criar_agentes_unicos()
         self.sis.iniciar()   # crenças iniciais dos agentes únicos → eventos +b
 

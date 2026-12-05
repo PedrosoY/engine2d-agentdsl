@@ -43,6 +43,7 @@ TRECHOS = [
     'agente a { +!g : x(1) & N >= 2 * (3 + -1) & nao y <- -+z(N % 2); !h; imprimir("oi\\n"). }',
     "modelo b : a sprite \"b.png\" em (-10, 2.5) camada 3 { vivo. +vida(V) : V < 0 <- verdadeiro. }",
     "agente c { +recado(pronto) : verdadeiro <- pegar; verdadeiro; entregar. -!g <- jogar_fora; !g. }",
+    "agente e { +!g : vez(R) <- contar(R, pedido(N + 1, creme)); pedir(robo2, limpar); desmentir(todos, x). }",
     "/* comentário\n de bloco */ agente d { // linha\n  pos(1, 2). }",
 ]
 

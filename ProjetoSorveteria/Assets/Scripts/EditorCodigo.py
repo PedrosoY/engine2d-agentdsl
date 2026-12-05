@@ -14,7 +14,7 @@ import time
 
 import pygame
 
-PALAVRAS = {"agente", "modelo", "nao", "verdadeiro", "sprite", "em", "camada"}
+PALAVRAS = {"agente", "modelo", "nao", "verdadeiro", "sprite", "em", "camada", "contar", "pedir", "desmentir"}
 CORES = {
     "texto": (220, 220, 225), "palavra": (198, 120, 221), "comentario": (110, 140, 110),
     "texto_str": (152, 195, 121), "numero": (209, 154, 102), "variavel": (97, 175, 239),

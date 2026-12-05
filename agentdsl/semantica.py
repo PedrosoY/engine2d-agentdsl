@@ -157,6 +157,18 @@ class AnalisadorSemantico:
             nomes_alvo.add(ag.nome)
         self.nomes_agentes = nomes_alvo
         self.nomes_modelos = {ag.nome for ag in prog.agentes if getattr(ag, "eh_modelo", False)}
+        # Comunicação: o que um agente CONTA vira crença de outro (pode ser qualquer um, o destino
+        # pode ser uma variável), então conta como "produzida" para todos; e todo pedir(_, g) precisa
+        # de algum agente com um plano +!g.
+        self.contadas = set()
+        self.objetivos_globais = set()
+        for ag in prog.agentes:
+            for p in ag.planos:
+                if p.evento.objetivo and p.evento.op == "+":
+                    self.objetivos_globais.add((p.evento.literal.nome, p.evento.literal.aridade))
+                for a in p.acoes:
+                    if isinstance(a, A.AcaoComunicacao) and a.ato == "contar":
+                        self.contadas.add((a.literal.nome, a.literal.aridade))
         for ag in prog.agentes:
             if self.tabela.agentes.get(ag.nome) and self.tabela.agentes[ag.nome].pos is ag.pos:
                 self._agente(ag, self.tabela.agentes[ag.nome])
@@ -184,7 +196,7 @@ class AnalisadorSemantico:
         for chave, tipos in self.percepcoes.items():
             sim.crencas.setdefault(chave, list(tipos))
         # 2) crenças produzidas pelos próprios planos (+lit / -+lit)
-        produzidas = {(c.nome, c.aridade) for c in ag.crencas} | set(self.percepcoes)
+        produzidas = {(c.nome, c.aridade) for c in ag.crencas} | set(self.percepcoes) | self.contadas
         for p in ag.planos:
             for a in p.acoes:
                 if isinstance(a, A.AcaoCrenca) and a.op in ("+", "-+"):
@@ -261,6 +273,8 @@ class AnalisadorSemantico:
                     sug = self._parecida(a.literal.nome, {n for n, _ in sim.objetivos})
                     self._erro(f"o objetivo '!{a.literal.nome}' não tem nenhum plano '+!{a.literal.nome}'"
                                + (f" (quis dizer '!{sug}'?)" if sug else ""), a.pos)
+            elif isinstance(a, A.AcaoComunicacao):
+                self._comunicacao(a)
             elif isinstance(a, A.AcaoCrenca):
                 self._usar_vars(a.literal, f"em '{a.op}{a.literal.nome}'")
                 tipos = [self._tipo_expr(x) for x in a.literal.args]
@@ -296,6 +310,22 @@ class AnalisadorSemantico:
             esperado = tipos_crenca[i]
             if DESCONHECIDO not in (tp, esperado) and tp != esperado:
                 self._erro(f"argumento {i + 1} de '{lit.nome}' deveria ser {esperado}, mas '{arg}' é {tp}", lit.pos)
+
+    def _comunicacao(self, a: A.AcaoComunicacao):
+        d, lit = a.destino, a.literal
+        if isinstance(d, A.Variavel):
+            self._usar_vars(d, f"em '{a.ato}'")
+        elif d.nome != "todos" and d.nome not in self.nomes_agentes and d.nome not in self.alvos_extras:
+            sug = self._parecida(d.nome, self.nomes_agentes | self.alvos_extras)
+            self._aviso(f"'{d.nome}' em '{a.ato}' não é um agente declarado"
+                        + (f" (quis dizer '{sug}'?)" if sug else ""), d.pos)
+        self._usar_vars(lit, f"em '{a.ato}'")
+        for arg in lit.args:
+            self._tipo_expr(arg)
+        if a.ato == "pedir" and (lit.nome, lit.aridade) not in self.objetivos_globais:
+            sug = self._parecida(lit.nome, {n for n, _ in self.objetivos_globais})
+            self._erro(f"nenhum agente tem um plano '+!{lit.nome}' para atender '{a}'"
+                       + (f" (quis dizer '{sug}'?)" if sug else ""), lit.pos)
 
     def _acao(self, a: A.AcaoExterna):
         sig = self.acoes.get(a.nome)

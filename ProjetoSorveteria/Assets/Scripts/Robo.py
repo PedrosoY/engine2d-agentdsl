@@ -15,7 +15,7 @@ COMANDOS = {
     "pegar_casquinha": ("armazem", 0.6), "jogar_fora": ("armazem", 0.4),
     "adicionar_sorvete": ("maquina", 1.1), "limpar": ("maquina", 1.6),
     "adicionar_cobertura": ("coberturas", 1.2),
-    "perguntar_pedido": ("balcao", 0.5), "entregar": ("balcao", 0.5),
+    "perguntar_pedido": ("balcao", 0.5), "entregar": ("balcao", 0.5), "entregar_para": ("balcao", 0.5),
     "deixar_na_bancada": ("bancada", 0.3), "pegar_da_bancada": ("bancada", 0.3),
     "dancar": (None, 0.8), "esperar": (None, 0.0),
 }
@@ -38,6 +38,7 @@ class Robo(Componente):
         self.render = self.obter("SpriteRenderer")
         self.item = None          # o sorvete na mão (dict de Cardapio.novo_item)
         self.pedido = None        # cliente cujo pedido o robô sabe (e ainda não está num sorvete)
+        self.anotou = None        # (senha, sabor, cobertura) da última comanda (fases com atendente)
         self.atual = None         # comando em andamento
         self.t = 0.0
         self.falha = ("", 0.0)    # (frase, tempo na tela)
@@ -110,7 +111,7 @@ class Robo(Componente):
         for cli in ((self.item or {}).get("pedido"), self.pedido):
             if cli is not None and cli.na_loja:
                 cli.anotado_por = None
-        self.item, self.pedido = None, None
+        self.item, self.pedido, self.anotou = None, None, None
         self.esperando = ""
         self.transform.rotacao = 0
 
@@ -186,7 +187,7 @@ class Robo(Componente):
         a = args[0] if args else None
         if nome == "pegar_casquinha":
             return "maos_cheias" if item else None
-        if nome in ("adicionar_sorvete", "adicionar_cobertura", "entregar"):
+        if nome in ("adicionar_sorvete", "adicionar_cobertura", "entregar", "entregar_para"):
             if not item:
                 return "sem_casquinha"
             if item["estragado"]:
@@ -207,7 +208,7 @@ class Robo(Componente):
                 if a not in COBERTURAS:
                     return "cobertura_desconhecida"
                 return "cobertura_em_falta" if a not in fase["coberturas"] else None
-            if item["pedido"] is None and self.pedido is None:
+            if nome == "entregar" and item["pedido"] is None and self.pedido is None:
                 return "sem_pedido"
         if nome == "deixar_na_bancada" and not item:
             return "maos_vazias"
@@ -220,17 +221,25 @@ class Robo(Componente):
         if nome == "perguntar_pedido":
             cli = self.loja.anotar(self)
             if cli is None:
+                # sem cliente: libera o balcão para quem precisa entregar e tenta de novo
                 self.esperando = "esperando cliente"
+                est.ocupante, est.progresso = None, 0.0
+                self.atual["fase"] = "fila"
                 return "esperar"
-            if self.item is not None and self.item["pedido"] is None:
+            if self.loja.fase["comandas"]:
+                # comanda: o robô só anota (senha, sabor, cobertura); quem fizer entrega pela senha
+                cli.senha = self.loja.nova_senha()
+                self.anotou = (cli.senha, cli.pedido["sabor"], cli.pedido["cobertura"] or "nada")
+            elif self.item is not None and self.item["pedido"] is None:
                 self.item["pedido"] = cli
             else:
                 self.pedido = cli
-        elif nome == "deixar_na_bancada" and est.item is not None:
-            self.esperando = "bancada ocupada"
-            return "esperar"
-        elif nome == "pegar_da_bancada" and est.item is None:
-            self.esperando = "bancada vazia"
+        elif (nome == "deixar_na_bancada" and est.item is not None) or (nome == "pegar_da_bancada"
+                                                                       and est.item is None):
+            # espera sem segurar a bancada: quem vai deixar/pegar o sorvete precisa poder chegar nela
+            self.esperando = "bancada ocupada" if nome == "deixar_na_bancada" else "bancada vazia"
+            est.ocupante, est.progresso = None, 0.0
+            self.atual["fase"] = "fila"
             return "esperar"
         return None
 
@@ -257,7 +266,8 @@ class Robo(Componente):
             if limite and est.usos > limite:
                 est.entupida = True
                 self.item["estragado"] = True
-                loja.entupiu()
+                if not loja.fase["maquina_trava"]:
+                    loja.entupiu()
                 return "maquina_entupida"
             self.item["sabor"] = a
         elif nome == "limpar":
@@ -275,6 +285,14 @@ class Robo(Componente):
                 self.pedido = None
             item, self.item = self.item, None
             if cli is None or not cli.na_loja:
+                return "cliente_foi_embora"
+            if not loja.entregar(self, item, cli):
+                return "pedido_errado"
+            self.vendas += 1
+        elif nome == "entregar_para":
+            item, self.item = self.item, None
+            cli = loja.cliente_com_senha(int(a))
+            if cli is None:
                 return "cliente_foi_embora"
             if not loja.entregar(self, item, cli):
                 return "pedido_errado"
@@ -305,6 +323,13 @@ class Robo(Componente):
             p.add(("pedido_sabor", (atomo(cli.pedido["sabor"]),)))
             if cli.pedido["cobertura"]:
                 p.add(("pedido_cobertura", (atomo(cli.pedido["cobertura"]),)))
+        if self.anotou is not None:
+            n, s, c = self.anotou
+            p.add(("anotou", (n, atomo(s), atomo(c))))
+        if loja.fase["comandas"]:
+            for c in loja.clientes:
+                if c.senha is not None and c.estado == "esperando":
+                    p.add(("esperando", (c.senha,)))
         banc = loja.estacao("bancada")
         if banc is not None and banc.item is not None:
             p.add(("bancada_cheia", ()))
@@ -350,20 +375,10 @@ _registrar("pegar_casquinha", descricao="pega uma casquinha no armazém")
 _registrar("adicionar_sorvete", "atomo", descricao="máquina: creme, chocolate ou misto")
 _registrar("adicionar_cobertura", "atomo", descricao="coberturas: granulado ou cereja")
 _registrar("entregar", descricao="entrega o sorvete a quem pediu")
+_registrar("entregar_para", "num", descricao="entrega o sorvete na mão ao cliente da senha N")
 _registrar("jogar_fora", descricao="joga fora o que está na mão (o pedido continua valendo)")
 _registrar("limpar", descricao="limpa a máquina de sorvete")
 _registrar("deixar_na_bancada", descricao="deixa o sorvete na bancada")
 _registrar("pegar_da_bancada", descricao="pega o sorvete da bancada")
 _registrar("dancar", descricao="dá uma voltinha")
 _registrar("esperar", "num", descricao="fica parado alguns segundos")
-
-
-@acao_dsl("avisar", "atomo", "atomo", descricao="manda um recado para outro robô: avisar(robo2, pronto)")
-def acao_avisar(corpo, agente, robo, recado):
-    alvo = corpo.cena.encontrar(texto(robo)) if corpo is not None else None
-    comp = alvo.obter("ComportamentoAgente") if alvo is not None else None
-    if comp is None or getattr(comp, "ag", None) is None:
-        return False
-    comp.pulsar("recado", (atomo(texto(recado)),))
-    corpo.cena.servicos["loja"].recados += 1
-    return None

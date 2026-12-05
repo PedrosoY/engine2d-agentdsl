@@ -53,7 +53,8 @@ class Loja(Componente):
 
     def _zerar(self):
         self.tempo = 0.0
-        self.vendas = self.erros = self.desistencias = self.falhas = self.recados = 0
+        self.vendas = self.erros = self.desistencias = self.falhas = 0
+        self.senha = 0
         self.dinheiro = 0
         self.estrelas = 0
         self.proximo_cliente = 1.0
@@ -77,6 +78,9 @@ class Loja(Componente):
     def _log_dsl(self, linha, tipo):
         # o raciocínio de rotina (+!objetivo -> plano) é muito; mostra falhas tratadas, erros e imprimir
         if tipo == "evento" and "-!" not in linha:
+            return
+        if tipo == "mensagem":           # contar / pedir entre os robôs
+            self.registrar(linha, "mensagem")
             return
         self.registrar(linha, "falha" if tipo == "evento" else tipo)
 
@@ -196,10 +200,24 @@ class Loja(Componente):
         self.guardar_codigos(textos)
         return True, diags_por
 
-    @staticmethod
-    def _primeiro_objetivo(decl):
+    def _primeiro_objetivo(self, decl):
+        """O objetivo principal da janela: o primeiro +!g (sem argumentos) que nenhum OUTRO plano chama
+        com !g nem algum agente pede com pedir(_, g). Assim um robô que só reage (+pronto <- ... !finalizar)
+        ou só atende pedidos (+!limpar_maquina) não começa sozinho."""
+        from agentdsl import ast as A
+        chamados = set()
+        programa = self.srv.sis.programa.agentes if self.srv and self.srv.sis else [decl]
+        for ag in programa:
+            for p in ag.planos:
+                for a in p.acoes:
+                    if isinstance(a, A.AcaoComunicacao) and a.ato == "pedir":
+                        chamados.add(a.literal.nome)
+                    elif isinstance(a, A.AcaoObjetivo) and not (ag is decl and p.evento.objetivo
+                                                                 and p.evento.literal.nome == a.literal.nome):
+                        if ag is decl:
+                            chamados.add(a.literal.nome)
         for p in decl.planos:
-            if p.evento.tipo == "+!" and not p.evento.literal.args:
+            if p.evento.tipo == "+!" and not p.evento.literal.args and p.evento.literal.nome not in chamados:
                 return p.evento.literal.nome
         return None
 
@@ -241,6 +259,13 @@ class Loja(Componente):
                 cli.anotado_por = robo.gameobject.nome
                 return cli
         return None
+
+    def nova_senha(self):
+        self.senha += 1
+        return self.senha
+
+    def cliente_com_senha(self, n):
+        return next((c for c in self.clientes if c.senha == n and c.na_loja), None)
 
     def fila_sem_pedido(self):
         return sum(1 for c in self.clientes if c.anotado_por is None)

@@ -422,10 +422,10 @@ def test_sorveteria_fases_com_as_solucoes(tmp_path):
                 motor.quadro += 1
 
         # erro de sintaxe: aparece na janela e na linha certas, e nada começa a rodar
-        ui.abrir_fase(6)
+        ui.abrir_fase(7)
         assert ui.abas == ["robo1", "robo2"] and loja.estado == "pronta"
         ui.editores["robo1"].definir_texto(ui.loja.fase["solucao"]["robo1"])
-        ui.editores["robo2"].definir_texto("+recado(pronto) <- pegar_da_bancada\n    entregar.")
+        ui.editores["robo2"].definir_texto("+pronto <- pegar_da_bancada\n    entregar.")
         assert not ui.executar()
         assert ui.aba == "robo2" and ui.erros["robo2"][0][0] == 2 and not ui.erros["robo1"]
         assert loja.estado == "pronta"
@@ -433,18 +433,20 @@ def test_sorveteria_fases_com_as_solucoes(tmp_path):
         ed = ui.editores["robo1"]
         assert any(s[1] == "pegar_casquinha" for s in ui._sugestoes("peg", ed))
 
-        for i in (0, 2, 4, 6, 7, 8):
+        for i in (0, 2, 4, 6, 7, 8, 9, 10, 11):
             ui.abrir_fase(i)
             ui.mostrar_solucao()
             assert ui.executar(), (i, ui.erros)
             rodar_ate_acabar()
             assert loja.estado == "vitoria", (i, loja.estado, loja.tempo, list(loja.log)[-5:])
             assert loja.estrelas >= 1
+            if i in (7, 8, 9, 10):
+                assert motor.paineis["f2"].srv.sis.stats["mensagens"] > 0, i
         assert len(loja.robos()) >= 4 and loja.progresso.get("zerou")
 
-        # fase 8 sem memória: a máquina entope e as vendas voltam a zero
+        # fase 7 sem memória: a máquina entope e as vendas voltam a zero
         from Fases import FASES
-        ui.abrir_fase(7)
+        ui.abrir_fase(6)
         for alvo, ed in ui.editores.items():
             ed.definir_texto(FASES[4]["solucao"][alvo])
         assert ui.executar()

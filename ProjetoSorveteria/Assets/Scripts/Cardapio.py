@@ -16,10 +16,11 @@ ICONES = {"casquinha": PASTA + "casquinha.png", "estragado": PASTA + "estragado.
 for nome, tipos in (("livre", ()), ("segurando", ()), ("estragado", ()), ("tem_pedido", ()),
                     ("tem_sorvete", ("atomo",)), ("tem_cobertura", ("atomo",)),
                     ("pedido_sabor", ("atomo",)), ("pedido_cobertura", ("atomo",)),
-                    ("fila", ("num",)), ("bancada_cheia", ()), ("recado", ("atomo",)),
+                    ("fila", ("num",)), ("bancada_cheia", ()),
+                    ("anotou", ("num", "atomo", "atomo")), ("esperando", ("num",)),
                     ("dinheiro", ("num",)), ("preco", ("atomo", "num")), ("robos", ("num",))):
     percepcao_dsl(nome, *tipos)
-alvo_dsl(*ROBOS, "gerente", *SABORES, *COBERTURAS, "pronto", "robo")   # nomes que valem como argumento
+alvo_dsl(*ROBOS, "gerente", *SABORES, *COBERTURAS, "nada", "robo")   # nomes que valem como argumento
 
 
 def atomo(nome: str) -> Simbolo:

@@ -18,7 +18,7 @@ NOMES_TOKENS = {
     "AGENTE": "'agente'", "MODELO": "'modelo'", "SPRITE": "'sprite'", "EM": "'em'", "CAMADA": "'camada'",
     "ABRE_CHAVE": "'{'", "FECHA_CHAVE": "'}'", "ABRE_PAR": "'('", "FECHA_PAR": "')'",
     "VIRGULA": "','", "PONTO": "'.'", "PONTO_VIRGULA": "';'", "DOIS_PONTOS": "':'",
-    "SETA": "'<-'", "IDENT": "identificador", "VAR": "variável", "NUM": "número",
+    "SETA": "'<-'", "CONTAR": "'contar'", "PEDIR": "'pedir'", "DESMENTIR": "'desmentir'", "IDENT": "identificador", "VAR": "variável", "NUM": "número",
     "TEXTO": "texto", "FIM": "fim do arquivo",
 }
 
@@ -190,9 +190,11 @@ class Parser:
             acoes.append(self.acao())
         return [a for a in acoes if a is not None]
 
-    # acao = ("+" | "-" | "-+") literal | IDENT ["(" [args] ")"]
+    # acao = ("+" | "-" | "-+") literal | "!" literal | comunicacao | IDENT ["(" [args] ")"]
     def acao(self):
         t = self.atual
+        if self._ver("CONTAR", "PEDIR", "DESMENTIR"):
+            return self.comunicacao()
         if self._ver("VERDADEIRO"):
             self._consumir()
             return None
@@ -206,6 +208,23 @@ class Parser:
             lit = self.literal()
             return A.AcaoExterna(lit.nome, lit.args, t.pos)
         self._falhar(f"esperava uma ação, encontrou {self._descrever(t)}")
+
+    # comunicacao = ("contar" | "pedir" | "desmentir") "(" (IDENT | VAR) "," literal ")"
+    def comunicacao(self):
+        t = self._consumir()
+        self._esperar("ABRE_PAR", f"depois de '{t.lexema}'")
+        d = self.atual
+        if self._ver("IDENT"):
+            destino = A.Atomo(self._consumir().lexema, d.pos)
+        elif self._ver("VAR"):
+            destino = A.Variavel(self._consumir().lexema, d.pos)
+        else:
+            self._falhar(f"esperava o nome do agente que vai receber (ex.: {t.lexema}(robo2, ...)), "
+                         f"encontrou {self._descrever(d)}")
+        self._esperar("VIRGULA", f"entre o agente e a crença em '{t.lexema}'")
+        lit = self.literal()
+        self._esperar("FECHA_PAR", f"para fechar '{t.lexema}'")
+        return A.AcaoComunicacao(t.lexema, destino, lit, t.pos)
 
     # literal = IDENT ["(" [args] ")"]
     def literal(self) -> A.Literal:

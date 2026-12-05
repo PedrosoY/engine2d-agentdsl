@@ -27,7 +27,10 @@ op_rel       = "<" | "<=" | ">" | ">=" | "==" | "!=" ;
 corpo        = acao { ";" acao } ;
 acao         = ( "+" | "-" | "-+" ) literal      (* altera a base de crenças *)
              | "!" literal                       (* persegue um objetivo: dispara +!literal *)
+             | ato "(" destino "," literal ")"   (* comunicação com outro agente *)
              | IDENT [ "(" [ args ] ")" ] ;      (* ação enviada à engine    *)
+ato          = "contar" | "desmentir" | "pedir" ;
+destino      = IDENT | VAR ;                     (* nome do agente, "todos" ou variável ligada *)
 
 literal      = IDENT [ "(" [ args ] ")" ] ;
 args         = arg { "," arg } ;
@@ -55,7 +58,7 @@ Isso mantém a decisão com um token de lookahead.
 | VAR | `[A-Z_][a-zA-Z0-9_]*` | `V`, `X`, `_Ignorado` |
 | NUM | `[0-9]+(\.[0-9]+)?` | `3`, `0.85` |
 | TEXTO | `"([^"\\\n]|\\.)*"` | `"guarda.png"` |
-| reservadas | `agente modelo sprite em camada nao verdadeiro` | |
+| reservadas | `agente modelo sprite em camada nao verdadeiro contar desmentir pedir` | |
 | símbolos | `{ } ( ) , . ; : & + - * / % < > <= >= == != <- -+ !` | |
 | comentários | `//...` até o fim da linha, `/* ... */` | |
 
@@ -82,7 +85,11 @@ ponto porque a parte fracionária exige um dígito depois do `.`.
    argumento em que foram ligadas e passam a `num` quando usadas em conta.
 6. Aritmética (`+ - * / %`) e `< <= > >=` só com números; divisão ou resto
    por zero constante é erro.
-7. Avisos (não impedem a execução): evento que nunca será gerado, variável que
+7. Comunicação: em `contar/desmentir/pedir(Dest, lit)` a variável `Dest` e as variáveis de `lit`
+   precisam estar ligadas; um destino átomo que não é agente, modelo nem `todos` gera aviso (com
+   sugestão de nome parecido); `pedir(D, g)` exige que algum agente tenha um plano `+!g` com a mesma
+   aridade. Crenças enviadas com `contar` contam como fonte dos eventos `+b`/`-b` em todos os agentes.
+8. Avisos (não impedem a execução): evento que nunca será gerado, variável que
    aparece uma só vez, alvo de `perseguir`/`fugir` que não é agente nem objeto
    do ambiente, crença usada com aridades diferentes.
 
@@ -104,6 +111,39 @@ ponto porque a parte fracionária exige um dígito depois do `.`.
   primeiro os componentes do jogo geram as percepções do quadro, depois os
   agentes reagem. Percepções que não mudaram não geram eventos; "pulsos"
   (como `atingido(D)`) entram num quadro e saem no seguinte.
+
+## Comunicação entre agentes
+
+Em vez de deixar um recado no mundo e cada agente ir olhar, um agente pode mexer direto na mente do
+outro (são os atos de fala `tell`, `untell` e `achieve` do Jason):
+
+| Ação | Efeito no destino |
+|---|---|
+| `contar(robo2, pronto)` | `robo2` passa a acreditar em `pronto` (evento `+pronto` nele) |
+| `desmentir(robo2, pronto)` | `robo2` deixa de acreditar em `pronto` (evento `-pronto`) |
+| `pedir(robo2, limpar_maquina)` | `robo2` ganha o objetivo (evento `+!limpar_maquina`) |
+
+O destino pode ser o nome de um agente ou instância (`robo2`), uma variável ligada (`contar(R, ...)`
+com `vez(R)` no contexto) ou `todos` (todos os outros agentes vivos). Cada crença recebida guarda quem
+a contou (como a anotação `source` do Jason) e aparece assim no painel **Mentes**. No modo com
+intenções, um destino que não existe faz a ação falhar (e o agente procura um plano `-!g`).
+
+```
+agente robo1 {
+    +!produzir <- perguntar_pedido; !montar; deixar_na_bancada; contar(robo2, pronto); !produzir.
+}
+agente robo2 {
+    +pronto <- -pronto; !finalizar.
+    +!finalizar <- pegar_da_bancada; entregar.
+}
+```
+
+## Painel Mentes (F2)
+
+Em qualquer jogo com `ServicoAgentes`, F2 abre um painel com a mente do agente escolhido (pelas abas
+ou clicando no personagem): **PERCEBE** (percepções que o jogo coloca), **ACREDITA** (crenças próprias
+e as contadas por outro agente, com a origem), **EVENTOS NA FILA**, **INTENÇÕES** (a pilha de cada
+intenção, com a ação atual destacada e as variáveis ligadas) e **PENSOU** (últimos passos do log).
 
 ## Ações da engine (disponíveis em qualquer jogo)
 

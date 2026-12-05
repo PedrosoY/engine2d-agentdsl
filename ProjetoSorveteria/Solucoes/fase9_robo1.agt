@@ -1,0 +1,3 @@
+// Fase 9: Atendente e sorveteiro (janela robo1)
++!atender <- perguntar_pedido; !passar; !atender.
++!passar : anotou(N, S, C) <- contar(robo2, pedido(N, S, C)).

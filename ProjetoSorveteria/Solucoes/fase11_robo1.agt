@@ -1,0 +1,7 @@
+// Fase 11: A equipe (janela robo1)
+vez(robo2).
+depois(robo2, robo3).
+depois(robo3, robo2).
++!atender <- perguntar_pedido; !passar; !atender.
++!passar : anotou(N, S, C) & vez(R) & depois(R, R2) <- contar(R, pedido(N, S, C));
+    -+vez(R2).

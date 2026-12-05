@@ -1,0 +1,7 @@
+// Fase 9: Atendente e sorveteiro (janela robo2)
++pedido(N, S, C) <- -pedido(N, S, C); !fazer(N, S, C).
++!fazer(N, S, C) <- pegar_casquinha; adicionar_sorvete(S); !cobrir(C); entregar_para(N).
+-!fazer(N, S, C) : esperando(N) <- jogar_fora; !fazer(N, S, C).
+-!fazer(_N, _S, _C) <- jogar_fora.
++!cobrir(nada) <- verdadeiro.
++!cobrir(C) <- adicionar_cobertura(C).

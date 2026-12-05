@@ -26,6 +26,10 @@ PALAVRAS_RESERVADAS = {
     "camada": "CAMADA",
     "nao": "NAO",
     "verdadeiro": "VERDADEIRO",
+    # comunicação entre agentes (atos de fala, como tell/achieve/untell do Jason)
+    "contar": "CONTAR",
+    "pedir": "PEDIR",
+    "desmentir": "DESMENTIR",
 }
 
 # Símbolos de dois caracteres têm prioridade sobre os de um (maior lexema).
