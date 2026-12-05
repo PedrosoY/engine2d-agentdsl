@@ -7,3 +7,4 @@
 +!atender <- esperar(0.3); !atender.
 -!atender <- jogar_fora; !atender.
 +!passar(N) : anotou(N, S, K, T) <- +contei(N, S, K, T); contar(robo2, pedido(N, S, K, T)).
+-esperando(N) : contei(N, S, K, T) <- -contei(N, S, K, T).

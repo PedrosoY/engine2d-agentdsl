@@ -170,14 +170,19 @@ def criar_painel(piloto):
 
         def _desenhar(self, ui):
             m = self.motor
-            r = pygame.Rect(8, 656, 754, 58)
+            iface = self.cena.servicos.get("interface")
+            medidas = sys.modules.get(type(iface).__module__) if iface is not None else None
+            mundo_w = getattr(medidas, "MUNDO_W", 770)
+            if iface is not None:
+                iface.reserva_baixo = 70          # o painel Mentes termina acima desta faixa
+            r = pygame.Rect(8, ui.altura - 64, max(420, mundo_w - 16), 58)
             ui.retangulo(r, (14, 16, 24, 235), borda=(250, 200, 80), raio=8)
             estado = "PAUSADO" if m.pausado else f"DEMO {piloto.vel:g}x"
             cor = (255, 120, 110) if m.pausado else (250, 205, 80)
             ui.retangulo((r.x + 8, r.y + 8, 104, 20), (60, 40, 30) if m.pausado else (50, 44, 24), raio=5)
             ui.texto(r.x + 60, r.y + 18, estado, 12, ancora="center", negrito=True, cor=cor, sombra=False)
             ui.texto(r.x + 122, r.y + 18, piloto.titulo, 15, ancora="midleft", negrito=True, sombra=False)
-            ui.texto(r.x + 10, r.y + 41, piloto.texto[:110], 13, ancora="midleft", cor=(225, 228, 238),
+            ui.texto(r.x + 10, r.y + 41, piloto.texto[:max(30, (r.w - 330) // 7)], 13, ancora="midleft", cor=(225, 228, 238),
                      sombra=False)
             n = len(DICAS)
             for k in range(n):
@@ -189,7 +194,7 @@ def criar_painel(piloto):
                      ancora="midright", cor=(140, 146, 165), sombra=False)
             if m.pausado:
                 a = int(140 + 100 * math.sin(time.perf_counter() * 4))
-                ui.texto(385, 380, "PAUSADO", 40, ancora="center", negrito=True, cor=(255, 255, a))
+                ui.texto(mundo_w // 2, ui.altura // 2, "PAUSADO", 40, ancora="center", negrito=True, cor=(255, 255, a))
 
     return PainelDemo()
 
@@ -221,8 +226,15 @@ def main(argv=None):
     if proj.erros_scripts:
         print("ERRO nos scripts:", proj.erros_scripts)
         return 1
-    motor = Motor(proj.largura, proj.altura, "Fábrica de Sorvete — demonstração", pasta_assets=tmp, editor=False,
-                  visivel=not args.teste, vsync=not args.teste, tela_cheia=args.tela_cheia and not args.teste)
+    largura, altura = proj.largura, proj.altura
+    if args.tela_cheia and not args.teste:     # tela cheia no tamanho real do monitor
+        pygame.init()
+        info = pygame.display.Info()
+        largura, altura = info.current_w, info.current_h
+    # por padrão a janela abre maximizada (do tamanho da área livre da tela) e a interface se ajusta
+    motor = Motor(largura, altura, "Fábrica de Sorvete — demonstração", pasta_assets=tmp, editor=False,
+                  visivel=not args.teste, vsync=not args.teste, tela_cheia=args.tela_cheia and not args.teste,
+                  maximizada=not args.tela_cheia and not args.teste)
     motor.configurar_projeto(proj.configuracoes())
     motor.sair_com_esc = False
     cena = Cena("Loja")

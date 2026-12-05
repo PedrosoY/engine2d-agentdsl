@@ -641,9 +641,12 @@ class EditorCodigo:
                     self.rolagem = min(max(0, len(vis) - cabe_lin), self.rolagem + 1)
                 self.lin, self.col = self._pos_do_mouse(r_texto, mx, max(r_texto.y, min(my, r_texto.bottom - 2)),
                                                         alt_l, cw)
-        # mantém o cursor visível (menos enquanto rola com a roda/Ctrl+setas)
+        # mantém o cursor visível só quando ele se mexe (digitando, setas, clique): assim dá para rolar
+        # com a roda para ver outra parte do código, mesmo com o cursor parado em outra linha
         kc = self._linha_visual_do_cursor()
-        if not ent.roda and not self.arrastando:
+        marca = (self.lin, self.col, cabe_lin, len(vis))
+        mexeu, self._marca_cursor = marca != getattr(self, "_marca_cursor", None), marca
+        if mexeu and not ent.roda and not self.arrastando:
             if kc < self.rolagem:
                 self.rolagem = kc
             elif kc >= self.rolagem + cabe_lin:

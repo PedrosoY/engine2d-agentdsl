@@ -1,12 +1,16 @@
 // Fase 13: A sorveteria completa (janela Todos os robôs)
+minha_bancada(robo3, bancada1).
+minha_bancada(robo4, bancada2).
 +pedido(N, _S, _K, _T)[fonte(A)] <- +quem_pediu(N, A); !fazer(N).
 -pedido(N, _S, _K, _T)[fonte(A)] : A != eu <- desistir(fazer(N)).
 +!fazer(N) enquanto esperando(N) <- jogar_fora; pegar_casquinha; !sorvete(N); !caldar(N);
-    !cobrir(N); entregar_para(N); !terminar(N).
+    !cobrir(N); !deixar(N).
 -!fazer(N) : esperando(N) & pedido(N, _S, _K, _T) <- !fazer(N).
 -!fazer(N) <- jogar_fora; !terminar(N).
++!deixar(N) : quem_pediu(N, A) & meu_nome(Eu) & minha_bancada(Eu, B)
+    <- deixar(B); contar(A, pronto(N, B)); !terminar(N).
 +!terminar(N) : quem_pediu(N, A) & meu_nome(Eu) <- -quem_pediu(N, A); !esquecer(N);
-    desmentir(A, ocupado(Eu)); desmentir(todos, anotado(N)).
+    desmentir(robo1, ocupado(Eu)); desmentir(robo2, ocupado(Eu)).
 +!terminar(N) <- !esquecer(N).
 -!sorvete(N) : nao estragado <- limpar; !sorvete(N).
 -!caldar(N) : nao estragado <- repor_calda; !caldar(N).

@@ -150,6 +150,10 @@ e rola com a roda do mouse. Para cada robô mostra o que ele VÊ, o que SABE, o 
 que CONTARAM (e quem), o que está FAZENDO (cada intenção, a ação de agora e as próximas) e os últimos
 pensamentos. A aba Todos resume os robôs. Clique num robô no mundo para escolher qual ver.
 
+TELA: o jogo usa o tamanho da sua tela e se ajusta (janela maximizada no demo, tela cheia pelo menu). O
+botão > na borda do painel de código recolhe o painel e a fábrica ocupa o espaço; < abre de novo. A lição
+rola com a roda do mouse e mostra O QUE FAZER, COMO e uma DICA.
+
 Teclas: Ctrl+Enter executa · Esc abre o mapa de fases · x1/x2/x4 mudam a velocidade · F2 mentes
 Editor: autocompletar (Tab/Enter), Ctrl+Z/Y, Ctrl+C/X/V, Ctrl+/ comenta, Alt+setas movem a linha.
 Progresso em Saves/progresso.json (apague para recomeçar).
@@ -172,7 +176,8 @@ Sprites: Kenney (Tiny Factory e Pixel Platformer Food Expansion), licença CC0.
 
 def gerar_textos():
     (PROJ / "projeto.json").write_text(json.dumps({"nome": "Fábrica de Sorvete v2", "cena_inicial": "Assets/Cenas/Loja.cena",
-                                                   "largura": 1280, "altura": 720}, indent=2, ensure_ascii=False),
+                                                   "largura": 1280, "altura": 720, "tela_nativa": True}, indent=2,
+                                                  ensure_ascii=False),
                                        encoding="utf-8")
     (PROJ / "Assets/Agentes").mkdir(parents=True, exist_ok=True)
     (PROJ / "Assets/Agentes/fabrica.agt").write_text(

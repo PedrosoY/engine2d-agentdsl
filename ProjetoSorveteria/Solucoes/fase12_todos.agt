@@ -7,6 +7,7 @@ cheguei.
     perguntar(N); !produzir.
 +!produzir <- esperar(0.5); !produzir.
 -!produzir <- jogar_fora; !produzir.
+-esperando(N) <- -anotado(N).
 +!montar : pedido_sabor(S) <- pegar_casquinha; adicionar_sorvete(S).
 +!finalizar : pedido_calda(K) & pedido_cobertura(T) <- !caldar(K); !cobrir(T).
 +!caldar(nada) <- verdadeiro.

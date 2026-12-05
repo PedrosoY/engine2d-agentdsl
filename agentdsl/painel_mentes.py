@@ -18,7 +18,7 @@ import re
 
 import pygame
 
-from .interpretador import formatar_crenca, formatar_valor
+from .interpretador import avaliar, formatar_crenca, formatar_valor
 
 COR = {"fundo": (18, 20, 30, 245), "barra": (40, 46, 70), "borda": (110, 122, 160), "titulo": (255, 214, 110),
        "secao": (120, 175, 255), "texto": (230, 233, 242), "fraco": (150, 156, 176), "ve": (140, 230, 160),
@@ -42,6 +42,7 @@ class PainelMentes:
         self.rolagem = 0
         self._altura_conteudo = 0
         self._arrasto = None           # ("mover" | "tamanho", dx, dy)
+        self.movido = False            # o usuário arrastou ou mudou o tamanho
 
     # --- janela --------------------------------------------------------------------------------------
     def _janela(self, ui):
@@ -65,6 +66,7 @@ class PainelMentes:
                 self._arrasto = ("tamanho", x + w - mx, y + h - my)
                 ent.consumir_clique()
         if self._arrasto is not None:
+            self.movido = True             # o jogo não reposiciona mais a janela sozinho
             if not ent.mouse_pressionado(1):
                 self._arrasto = None
             elif self._arrasto[0] == "mover":
@@ -208,8 +210,8 @@ class PainelMentes:
                 linhas.append(f"{nome}" + (f" ({leg})" if leg else ""))
                 continue
             valores = [_juntar(a) for a in lista]
-            if len(valores) > 8:
-                valores = valores[:8] + [f"... (+{len(valores) - 8})"]
+            if len(valores) > 5:
+                valores = valores[:5] + [f"+{len(valores) - 5}"]
             sep = ", " if ar == 1 else "  |  "
             cab = f"{nome}" + (f" ({leg})" if leg else "")
             linhas.append(f"{cab}: {sep.join(valores)}")
@@ -229,9 +231,21 @@ class PainelMentes:
         y = self._secao(ui, x, y, w, "O QUE ELE VÊ", "o jogo mostra o mundo para ele")
         for t in self._agrupar(ve) or ["(nada)"]:
             y = self._linha(ui, x, y, w, t, COR["ve"])
+        try:
+            iniciais = {(c.nome, tuple(avaliar(a, {}) for a in c.args)) for c in ag.decl.crencas}
+        except Exception:
+            iniciais = set()
+        fixas = [c for c in sabe if c in iniciais]
+        sabe = [c for c in sabe if c not in iniciais]
         y = self._secao(ui, x, y, w, "O QUE ELE SABE", "guardou com +crença")
-        for t in self._agrupar(sabe) or ["(nada)"]:
+        for t in self._agrupar(sabe) or ["(nada agora)"]:
             y = self._linha(ui, x, y, w, t, COR["sabe"])
+        if fixas:
+            nomes: dict[str, int] = {}
+            for nome, _ in fixas:
+                nomes[nome] = nomes.get(nome, 0) + 1
+            resumo = ", ".join(n if k == 1 else f"{n} ({k})" for n, k in nomes.items())
+            y = self._linha(ui, x, y, w, f"desde o início: {resumo}", COR["fraco"], tam=12)
         if getattr(ag, "regras", None):
             y = self._secao(ui, x, y, w, "O QUE ELE DEDUZ", "regras  :-  (ninguém contou: ele concluiu)")
             try:
@@ -261,8 +275,16 @@ class PainelMentes:
             y = self._linha(ui, x, y, w, txt, cor, tam=12)
         return y + 8
 
+    @classmethod
+    def _humanizar(cls, linha):
+        m = re.match(r"(.*) \((\d+) vezes\)$", linha)
+        if m:
+            txt, cor = cls._humanizar_uma(m.group(1))
+            return f"{txt}  ({m.group(2)} vezes)", cor
+        return cls._humanizar_uma(linha)
+
     @staticmethod
-    def _humanizar(linha):
+    def _humanizar_uma(linha):
         m = re.match(r"([+-]!?)(.*) -> plano linha (\d+)$", linha)
         if m:
             op, ev, ln = m.groups()

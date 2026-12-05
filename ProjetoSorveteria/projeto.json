@@ -2,5 +2,6 @@
   "nome": "Fábrica de Sorvete v2",
   "cena_inicial": "Assets/Cenas/Loja.cena",
   "largura": 1280,
-  "altura": 720
+  "altura": 720,
+  "tela_nativa": true
 }

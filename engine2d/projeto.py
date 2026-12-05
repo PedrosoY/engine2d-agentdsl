@@ -100,6 +100,8 @@ class Projeto:
         self.cena_inicial = dados.get("cena_inicial", "Assets/Cenas/Principal.cena")
         self.largura = int(dados.get("largura", 1280))
         self.altura = int(dados.get("altura", 720))
+        # tela_nativa: o jogo usa o tamanho real da tela (e se ajusta a ele) em vez de ampliar largura x altura
+        self.tela_nativa = bool(dados.get("tela_nativa", False))
         # Configurações do projeto (editáveis no editor em Editar → Configurações do projeto)
         self.camadas_desenho: list[str] = list(dados.get("camadas_desenho", CAMADAS_PADRAO))
         self.tags: list[str] = list(dados.get("tags", TAGS_PADRAO))

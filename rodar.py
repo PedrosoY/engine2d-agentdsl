@@ -43,8 +43,15 @@ def main(argv=None, max_quadros=None):
 
     caminho_cena = args.cena or proj.cena_inicial
     oculto = os.environ.get("ENGINE2D_OCULTO") == "1"        # testes: roda sem mostrar a janela
-    motor = Motor(proj.largura, proj.altura, proj.nome, pasta_assets=proj.raiz, editor=False, visivel=not oculto,
-                  tela_cheia=not args.janela and not oculto)
+    largura, altura = proj.largura, proj.altura
+    nativa = proj.tela_nativa and not oculto
+    if nativa and not args.janela:             # tela cheia no tamanho real do monitor (sem ampliar)
+        import pygame
+        pygame.init()
+        info = pygame.display.Info()
+        largura, altura = info.current_w, info.current_h
+    motor = Motor(largura, altura, proj.nome, pasta_assets=proj.raiz, editor=False, visivel=not oculto,
+                  tela_cheia=not args.janela and not oculto, maximizada=nativa and args.janela)
     motor.configurar_projeto(proj.configuracoes())
     cena = Cena(Path(caminho_cena).stem)
     try:

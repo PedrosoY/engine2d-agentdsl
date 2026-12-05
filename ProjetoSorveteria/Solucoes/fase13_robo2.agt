@@ -1,15 +1,21 @@
 // Fase 13: A sorveteria completa (janela robo2)
+atendente(robo1).
+atendente(robo2).
 sorveteiro(robo3).
 sorveteiro(robo4).
 disponivel(R) :- sorveteiro(R) & nao ocupado(R).
+colega(O) :- meu_nome(Eu) & atendente(O) & O != Eu.
++!atender : pronto(N, B) <- -pronto(N, B); pegar(B); entregar_para(N); !atender.
 +!atender : anotou(N, S, K, T) & contei(N, R, S2, K2, T2) & nao contei(N, R, S, K, T)
     <- -contei(N, R, S2, K2, T2); +contei(N, R, S, K, T);
        desmentir(R, pedido(N, S2, K2, T2)); contar(R, pedido(N, S, K, T)); !atender.
-+!atender : esperando(N) & nao anotado(N) & nao anotou(N, _S, _K, _T) & disponivel(_R)
-    <- contar(todos, anotado(N)); +anotado(N); perguntar(N); !passar(N); !atender.
++!atender : esperando(N) & nao anotado(N) & nao anotou(N, _S, _K, _T) & disponivel(_R) & colega(O)
+    <- contar(O, anotado(N)); +anotado(N); perguntar(N); !passar(N); !atender.
 +!atender <- esperar(0.3); !atender.
--!atender <- !atender.
-+!passar(N) : anotou(N, S, K, T) & disponivel(R) <- +ocupado(R); +contei(N, R, S, K, T);
-    contar(R, pedido(N, S, K, T)).
-+!passar(N) <- esperar(0.3); !passar(N).
--anotado(N) : contei(N, R, S, K, T) <- -contei(N, R, S, K, T).
+-!atender <- jogar_fora; !atender.
++!passar(N) : anotou(N, S, K, T) & disponivel(R) & colega(O)
+    <- +ocupado(R); contar(O, ocupado(R)); +contei(N, R, S, K, T); contar(R, pedido(N, S, K, T)).
++!passar(N) : anotou(N, _S, _K, _T) <- esperar(0.3); !passar(N).
++!passar(_N) <- verdadeiro.
+-esperando(N) : contei(N, R, S, K, T) <- -anotado(N); -contei(N, R, S, K, T).
+-esperando(N) <- -anotado(N).

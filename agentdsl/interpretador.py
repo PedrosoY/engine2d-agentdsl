@@ -21,6 +21,7 @@ Modo com INTENÇÕES (``SistemaAgentes(..., intencoes=True)``), como no Jason:
 """
 from __future__ import annotations
 
+import re
 from collections import deque
 from dataclasses import dataclass
 
@@ -212,6 +213,36 @@ class Intencao:
 # ---------------------------------------------------------------------------
 # Agente em tempo de execução
 # ---------------------------------------------------------------------------
+class LogAgente(deque):
+    """Log curto do agente que junta repetições: se a mesma linha voltou há pouco (entre as últimas 4),
+    ela vai para o fim com a contagem, "quer !atender -> plano linha 7 (40 vezes)", em vez de encher o log."""
+    JANELA = 4
+
+    def __init__(self, maxlen=12):
+        super().__init__(maxlen=maxlen)
+        self._contagem: dict[str, int] = {}
+
+    @staticmethod
+    def base(linha: str) -> str:
+        m = re.match(r"(.*) \((\d+) vezes\)$", linha)
+        return m.group(1) if m else linha
+
+    def append(self, linha):
+        recentes = list(self)[-self.JANELA:]
+        for antiga in reversed(recentes):
+            if self.base(antiga) == linha:
+                self.remove(antiga)
+                n = self._contagem.get(linha, 1) + 1
+                self._contagem[linha] = n
+                super().append(f"{linha} ({n} vezes)")
+                return
+        self._contagem[linha] = 1
+        if len(self._contagem) > 64:
+            vivas = {self.base(l) for l in self}
+            self._contagem = {k: v for k, v in self._contagem.items() if k in vivas}
+        super().append(linha)
+
+
 class Agente:
     def __init__(self, decl: A.Agente, sistema: "SistemaAgentes", nome: str | None = None):
         self.nome = nome or decl.nome
@@ -223,7 +254,7 @@ class Agente:
         self.sprite = None            # preenchido pela ponte com a engine (versão antiga)
         self.corpo = None             # ComportamentoAgente que liga o agente a um GameObject
         self.vivo = True
-        self.log: deque = deque(maxlen=12)
+        self.log: deque = LogAgente(maxlen=12)
         self.intencoes: list[Intencao] = []      # só no modo com intenções
         self.intencao_atual: Intencao | None = None
         self.origens: dict[tuple, str] = {}     # crença → agente que a contou (contar)

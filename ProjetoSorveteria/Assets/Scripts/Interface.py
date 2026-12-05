@@ -10,10 +10,14 @@ from Cardapio import BANCADAS, CALDAS, COBERTURAS, LEGENDAS, ROBOS, SABORES
 from EditorCodigo import EditorCodigo
 from Fases import FASES, nome_janela, texto_objetivo
 
+# As medidas são recalculadas a cada quadro a partir do tamanho da janela (Interface._medir):
+# a fábrica ocupa a esquerda e o painel de programação a direita (ou só uma faixa, se recolhido).
 W, H = 1280, 720
 TOPO = 48
 PX, PW = 778, 494                    # painel da direita
 MUNDO_W = 770
+FAIXA = 30                           # largura da faixa do painel recolhido
+FABRICA = (770, 672)                 # tamanho do mundo da fábrica (unidades do mundo)
 COR = {"fundo": (24, 26, 34), "painel": (32, 35, 46), "borda": (62, 68, 88), "texto": (226, 228, 236),
        "fraco": (150, 156, 175), "verde": (80, 190, 110), "vermelho": (200, 80, 80), "amarelo": (250, 210, 90),
        "azul": (110, 170, 250), "barra": (18, 20, 28)}
@@ -80,6 +84,8 @@ class Interface(Componente):
         self.erros = {}
         self.status = ("", COR["fraco"])
         self.t = 0.0
+        self.recolhido = False         # painel da direita contraído numa faixa
+        self.rolagem_licao = 0
 
     # --- ações (também usadas pelo modo demonstração) ------------------------------------------------
     def abrir_fase(self, i):
@@ -130,6 +136,26 @@ class Interface(Componente):
     def proxima_fase(self):
         self.abrir_fase(min(self.loja.i + 1, len(FASES) - 1))
 
+    def _linhas_licao(self, ui, f):
+        """A lição em blocos: um parágrafo que começa com "O que fazer:", "Como:", "Dica:"... ganha um título."""
+        largura = PW - 24
+        saida = []
+        for par in f["licao"].split("\n"):
+            rot = next((r for r in ("O que fazer:", "Como:", "Por quê:", "Dica:", "Atenção:") if par.startswith(r)),
+                       None)
+            if rot:
+                if saida:
+                    saida.append(("", 6, COR["texto"], 6))
+                saida.append((rot[:-1].upper(), 12, COR["azul"], 17))
+                par = par[len(rot):].strip()
+            for ln in quebrar(ui.fonte(13), par, largura):
+                saida.append((ln, 13, COR["texto"], 17))
+        if f["comandos"]:
+            saida.append(("", 6, COR["texto"], 6))
+            for ln in quebrar(ui.fonte(12, True), "Novo: " + f["comandos"], largura):
+                saida.append((ln, 12, COR["amarelo"], 16))
+        return saida
+
     def _sugestoes(self, prefixo, editor):
         voc = list(COMUNICACAO)
         for nome, (assin, _) in sorted(ACOES_DSL.items()):
@@ -150,8 +176,36 @@ class Interface(Componente):
     # --- quadro ----------------------------------------------------------------------------------------
     def atualizar(self, dt):
         self.t += dt
+        self._medir()
+
+    def _medir(self):
+        """Medidas da tela a partir do tamanho da janela e câmera que encaixa a fábrica na área livre."""
+        global W, H, PX, PW, MUNDO_W
+        W, H = int(self.motor.largura), int(self.motor.altura)
+        if self.recolhido or self.tela != "jogo":
+            PW = 0
+            PX = W - FAIXA
+            MUNDO_W = W - FAIXA if self.tela == "jogo" else W
+        else:
+            PW = int(max(420, min(640, W * 0.386)))
+            PX = W - PW - 8
+            MUNDO_W = PX - 8
+        area_h = H - TOPO
+        z = max(0.2, min(MUNDO_W / FABRICA[0], area_h / FABRICA[1]))
+        cx = FABRICA[0] / 2 - (MUNDO_W / 2 - W / 2) / z
+        cy = FABRICA[1] / 2 - (H / 2 - (TOPO + area_h / 2)) / z
+        cam = self.motor.camera
+        cam.zoom, cam.x, cam.y = z, cx, cy
+        # a CameraPrincipal da cena copia o próprio transform para a câmera a cada quadro: ajusta ela também
+        if getattr(self, "_cam_cena", None) is None:
+            self._cam_cena = next((comp for g in self.cena.objetos for comp in g.componentes
+                                   if type(comp).__name__ == "CameraPrincipal"), False)
+        if self._cam_cena:
+            self._cam_cena.transform.x, self._cam_cena.transform.y = cx, cy
+            self._cam_cena.zoom = z
 
     def desenhar_ui(self, ui):
+        self._medir()
         ui.depois(self._desenhar)      # por cima de tudo (nomes dos robôs, balões...)
 
     def _desenhar(self, ui):
@@ -206,7 +260,7 @@ class Interface(Componente):
         ui.texto(540, 24, relogio, 17, cor=cor_rel, negrito=True, sombra=False)
         ui.texto(650, 9, "caixa", 11, cor=COR["fraco"], sombra=False)
         ui.texto(650, 24, f"${loja.dinheiro}", 17, cor=COR["amarelo"], negrito=True, sombra=False)
-        x = PX
+        x = W - 304 - 8 - 3 * 42 - 66
         ui.texto(x, 24, "velocidade", 11, ancora="midleft", cor=COR["fraco"], sombra=False)
         x += 66
         for v in (1, 2, 4):
@@ -216,11 +270,12 @@ class Interface(Componente):
             x += 42
         painel = self.motor.paineis.get("f2")
         if painel is not None:
-            if painel.area is None:
-                painel.area = (8, TOPO + 8, 400, H - TOPO - 16)
+            if painel.area is None or not getattr(painel, "movido", False):
+                painel.area = (8, TOPO + 8, min(420, max(320, MUNDO_W // 2)),
+                               H - TOPO - 16 - getattr(self, "reserva_baixo", 0))
             painel.legendas = LEGENDAS
             cor = (96, 70, 130) if painel.visivel else (52, 56, 72)
-            if botao(ui, ent, (976, 11, 82, 26), "Mentes F2", cor=cor, tamanho=13, livre=livre):
+            if botao(ui, ent, (W - 304, 11, 82, 26), "Mentes F2", cor=cor, tamanho=13, livre=livre):
                 painel.visivel = not painel.visivel
         if botao(ui, ent, (W - 216, 11, 96, 26), "Recomeçar", livre=livre):
             self.abrir_fase(loja.i)
@@ -230,27 +285,49 @@ class Interface(Componente):
     def _painel(self, ui, ent, livre):
         f = self.loja.fase
         ui.retangulo((MUNDO_W, TOPO, W - MUNDO_W, H - TOPO), COR["fundo"], raio=0, bloquear=True)
+        if self.recolhido:
+            if botao(ui, ent, (MUNDO_W + 3, TOPO + 8, FAIXA - 6, 60), "<", tamanho=16, livre=livre):
+                self.recolhido = False
+            for k, letra in enumerate("CÓDIGO"):
+                ui.texto(MUNDO_W + FAIXA // 2, TOPO + 90 + 18 * k, letra, 13, ancora="center", negrito=True,
+                         cor=COR["fraco"], sombra=False)
+            return
+        if botao(ui, ent, (MUNDO_W - 2, TOPO + 8, 10, 60), ">", cor=(52, 56, 72), tamanho=10, livre=livre):
+            self.recolhido = True
         y = TOPO + 8
         # lição
-        fonte = ui.fonte(13)
-        if self.licao_aberta:
-            linhas = quebrar(fonte, f["licao"], PW - 24)
-            novidades = quebrar(ui.fonte(12, True), "Novo: " + f["comandos"], PW - 24) if f["comandos"] else []
-            h = 34 + 17 * len(linhas) + 16 * len(novidades) + 8
-        else:
-            linhas, novidades, h = [], [], 32
+        linhas = self._linhas_licao(ui, f) if self.licao_aberta else []
+        alto_max = max(120, int((H - TOPO) * 0.42))
+        alto_texto = sum(item[3] for item in linhas)
+        h = min(alto_max, 34 + alto_texto + 8) if self.licao_aberta else 32
         ui.retangulo((PX, y, PW, h), COR["painel"], borda=COR["borda"], raio=8)
         ui.texto(PX + 12, y + 16, "LIÇÃO", 12, ancora="midleft", cor=COR["azul"], negrito=True, sombra=False)
         ui.texto(PX + 60, y + 16, f["titulo"], 14, ancora="midleft", negrito=True, sombra=False)
         if botao(ui, ent, (PX + PW - 34, y + 5, 26, 22), "–" if self.licao_aberta else "+", livre=livre):
             self.licao_aberta = not self.licao_aberta
-        yy = y + 32
-        for ln in linhas:
-            ui.texto(PX + 12, yy, ln, 13, cor=COR["texto"], sombra=False)
-            yy += 17
-        for ln in novidades:
-            ui.texto(PX + 12, yy + 2, ln, 12, cor=COR["amarelo"], negrito=True, sombra=False)
-            yy += 16
+        if linhas:
+            area = pygame.Rect(PX + 2, y + 30, PW - 4, h - 34)
+            excesso = max(0, alto_texto - area.h)
+            if area.collidepoint(ent.mouse_tela) and ent.roda:
+                self.rolagem_licao -= ent.roda * 34
+                ent.roda = 0
+            self.rolagem_licao = max(0, min(self.rolagem_licao, excesso))
+            sup = ui.surface
+            clip = sup.get_clip()
+            sup.set_clip(area)
+            yy = area.y + 2 - self.rolagem_licao
+            for txt, tam, cor, alto in linhas:
+                negrito = cor in (COR["azul"], COR["amarelo"])
+                ui.texto(PX + 12, yy, txt, tam, cor=cor, negrito=negrito, sombra=False)
+                yy += alto
+            sup.set_clip(clip)
+            if excesso:
+                bh = max(16, int(area.h * area.h / alto_texto))
+                by = area.y + int((area.h - bh) * self.rolagem_licao / excesso)
+                ui.retangulo((PX + PW - 7, by, 4, bh), COR["borda"], raio=2)
+                if self.rolagem_licao < excesso:
+                    ui.texto(PX + PW - 14, area.bottom - 14, "role para ver mais", 11, ancora="topright",
+                             cor=COR["fraco"], sombra=False)
         y += h + 8
         # abas e botões
         x = PX
@@ -285,7 +362,8 @@ class Interface(Componente):
         ui.texto(PX + 4, y, self.status[0], 13, cor=self.status[1], negrito=True, sombra=False)
         y += 20
         for lin, msg, _ in erros[:3]:
-            ui.texto(PX + 4, y, f"linha {lin}: {msg}"[:78], 12, cor=(255, 140, 130), sombra=False)
+            ui.texto(PX + 4, y, f"linha {lin}: {msg}"[:max(20, int((PW - 8) / 6.2))], 12, cor=(255, 140, 130),
+                     sombra=False)
             y += 18
         # saída
         r = pygame.Rect(PX, H - 8 - alto_log, PW, alto_log)
@@ -293,15 +371,17 @@ class Interface(Componente):
         ui.texto(r.x + 8, r.y + 5, "SAÍDA", 11, cor=COR["fraco"], negrito=True, sombra=False)
         yy = r.y + 21
         for linha, tipo in list(self.loja.log)[-5:]:
-            ui.texto(r.x + 8, yy, linha[:80], 12, cor=COR_LOG.get(tipo, COR["texto"]), sombra=False)
+            cabe = max(20, int((PW - 16) / 6.2))
+            ui.texto(r.x + 8, yy, linha[:cabe], 12, cor=COR_LOG.get(tipo, COR["texto"]), sombra=False)
             yy += 17
 
     def _mundo(self, ui):
         loja = self.loja
         if loja.estado == "pronta":
             a = int(160 + 80 * math.sin(self.t * 4))
-            ui.retangulo((MUNDO_W // 2 - 230, 330, 460, 44), (20, 22, 30, 215), raio=10)
-            ui.texto(MUNDO_W // 2, 352, "Escreva o programa e aperte Executar", 18, ancora="center",
+            cy = TOPO + (H - TOPO) // 2
+            ui.retangulo((MUNDO_W // 2 - 230, cy - 22, 460, 44), (20, 22, 30, 215), raio=10)
+            ui.texto(MUNDO_W // 2, cy, "Escreva o programa e aperte Executar", 18, ancora="center",
                      negrito=True, cor=(255, 255, a))
         msg, t = loja.aviso
         if t > 0:
@@ -310,7 +390,7 @@ class Interface(Componente):
 
     def _caixa(self, ui, w, h):
         ui.retangulo((0, 0, W, H), (0, 0, 0, 120), raio=0, bloquear=True)
-        r = pygame.Rect(MUNDO_W // 2 - w // 2 + 10, 150, w, h)
+        r = pygame.Rect(MUNDO_W // 2 - w // 2 + 10, max(TOPO + 20, (H - h) // 2 - 40), w, h)
         ui.retangulo(r, COR["painel"], borda=COR["amarelo"], raio=12)
         return r
 
@@ -361,10 +441,11 @@ class Interface(Componente):
         ui.texto(W // 2, 70, "Fábrica de Sorvete", 44, ancora="center", negrito=True, cor=(255, 214, 120))
         ui.texto(W // 2, 116, "Programe os robôs com a AgentDSL. Cada fase ensina uma parte da linguagem.", 17,
                  ancora="center", cor=COR["fraco"], sombra=False)
-        cw, ch, gap = 292, 104, 12
+        cw, ch, gap = min(292, (W - 60) // 4), 104, 12
         x0 = W // 2 - (4 * cw + 3 * gap) // 2
+        y0 = max(146, (H - (((len(FASES) + 3) // 4) * (ch + gap) + 60)) // 2 + 20)
         for i, f in enumerate(FASES):
-            cx, cy = x0 + (i % 4) * (cw + gap), 146 + (i // 4) * (ch + gap)
+            cx, cy = x0 + (i % 4) * (cw + gap), y0 + (i // 4) * (ch + gap)
             r = pygame.Rect(cx, cy, cw, ch)
             liberada = i <= prog["liberada"]
             sobre = liberada and r.collidepoint(ent.mouse_tela)
@@ -387,7 +468,7 @@ class Interface(Componente):
                 ent.consumir_clique()
                 self.abrir_fase(i)
                 return
-        y = 146 + ((len(FASES) + 3) // 4) * (ch + gap) + 2
+        y = y0 + ((len(FASES) + 3) // 4) * (ch + gap) + 2
         prox = min(prog["liberada"], len(FASES) - 1)
         if botao(ui, ent, (W // 2 - 110, y, 220, 44), f"Jogar a fase {prox + 1}", cor=(44, 112, 64), tamanho=17):
             self.abrir_fase(prox)
