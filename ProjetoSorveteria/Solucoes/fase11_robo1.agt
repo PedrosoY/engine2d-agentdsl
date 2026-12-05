@@ -1,7 +1,13 @@
-// Fase 11: A equipe (janela robo1)
-vez(robo2).
-depois(robo2, robo3).
-depois(robo3, robo2).
-+!atender <- perguntar_pedido; !passar; !atender.
-+!passar : anotou(N, S, C) & vez(R) & depois(R, R2) <- contar(R, pedido(N, S, C));
-    -+vez(R2).
+// Fase 11: Quem está livre? (janela robo1)
+sorveteiro(robo2).
+sorveteiro(robo3).
+disponivel(R) :- sorveteiro(R) & nao ocupado(R).
++!atender : pronto(N) <- -pronto(N); pegar(bancada3); entregar_para(N); !atender.
++!atender : refazer(N) & anotou(N, S, K, T) & disponivel(R) <- -refazer(N); +ocupado(R);
+    pedir(R, base(N, S, K, T)); !atender.
++!atender : refazer(N) & nao anotou(N, _S, _K, _T) <- -refazer(N); !atender.
++!atender : esperando(N) & nao anotou(N, _S, _K, _T) & disponivel(_R) <- perguntar(N); !passar(N);
+    !atender.
++!atender <- esperar(0.3); !atender.
+-!atender <- jogar_fora; !atender.
++!passar(N) : anotou(N, S, K, T) & disponivel(R) <- +ocupado(R); pedir(R, base(N, S, K, T)).

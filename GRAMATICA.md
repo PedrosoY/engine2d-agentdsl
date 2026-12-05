@@ -9,18 +9,21 @@ regra olhando só o próximo token.
 programa     = { agente } ;
 
 agente       = ( "agente" | "modelo" ) IDENT [ ":" IDENT ] [ decl_sprite ]
-               "{" { crenca | plano } "}" ;
+               "{" { crenca | regra | plano } "}" ;
 decl_sprite  = "sprite" TEXTO [ "em" "(" numero "," numero ")" ] [ "camada" numero ] ;
 numero       = [ "-" ] NUM ;
 
 crenca       = literal "." ;
-plano        = evento [ ":" contexto ] "<-" corpo "." ;
-evento       = ( "+" | "-" ) [ "!" ] literal ;     (* +!g novo objetivo, -!g o objetivo falhou *)
+regra        = literal ":-" contexto "." ;         (* crença deduzida: vale quando o contexto vale *)
+plano        = evento [ ":" contexto ] [ "enquanto" contexto ] "<-" corpo "." ;
+evento       = ( "+" | "-" ) "!" literal          (* +!g novo objetivo, -!g o objetivo falhou *)
+             | ( "+" | "-" ) literal [ fonte ] ;   (* +b / -b, opcionalmente só de uma fonte *)
+fonte        = "[" "fonte" "(" ( IDENT | VAR ) ")" "]" ;
 
 contexto     = condicao { "&" condicao } ;
 condicao     = "verdadeiro"
-             | "nao" literal
-             | literal
+             | "nao" literal [ fonte ]
+             | literal [ fonte ]
              | arg op_rel arg ;
 op_rel       = "<" | "<=" | ">" | ">=" | "==" | "!=" ;
 
@@ -28,8 +31,9 @@ corpo        = acao { ";" acao } ;
 acao         = ( "+" | "-" | "-+" ) literal      (* altera a base de crenças *)
              | "!" literal                       (* persegue um objetivo: dispara +!literal *)
              | ato "(" destino "," literal ")"   (* comunicação com outro agente *)
+             | "desistir" "(" literal ")"        (* larga as intenções que perseguem esse objetivo *)
              | IDENT [ "(" [ args ] ")" ] ;      (* ação enviada à engine    *)
-ato          = "contar" | "desmentir" | "pedir" ;
+ato          = "contar" | "desmentir" | "pedir" | "consultar" ;
 destino      = IDENT | VAR ;                     (* nome do agente, "todos" ou variável ligada *)
 
 literal      = IDENT [ "(" [ args ] ")" ] ;
@@ -58,12 +62,13 @@ Isso mantém a decisão com um token de lookahead.
 | VAR | `[A-Z_][a-zA-Z0-9_]*` | `V`, `X`, `_Ignorado` |
 | NUM | `[0-9]+(\.[0-9]+)?` | `3`, `0.85` |
 | TEXTO | `"([^"\\\n]|\\.)*"` | `"guarda.png"` |
-| reservadas | `agente modelo sprite em camada nao verdadeiro contar desmentir pedir` | |
-| símbolos | `{ } ( ) , . ; : & + - * / % < > <= >= == != <- -+ !` | |
+| reservadas | `agente modelo sprite em camada nao verdadeiro contar desmentir pedir consultar desistir enquanto` | |
+| símbolos | `{ } ( ) [ ] , . ; : :- & + - * / % < > <= >= == != <- -+ !` | |
 | comentários | `//...` até o fim da linha, `/* ... */` | |
 
 Regra do maior lexema: `<-` é um token só (não `<` seguido de `-`), assim
-como `-+`, `<=`, `>=`, `==`, `!=`. Em `vida(3).` o número termina antes do
+como `:-`, `-+`, `<=`, `>=`, `==`, `!=`. A palavra `fonte` dentro de `[ ]` é um IDENT comum
+(o parser exige que seja `fonte`), para não tirar o nome dos programas. Em `vida(3).` o número termina antes do
 ponto porque a parte fracionária exige um dígito depois do `.`.
 
 ## Regras semânticas
@@ -89,7 +94,14 @@ ponto porque a parte fracionária exige um dígito depois do `.`.
    precisam estar ligadas; um destino átomo que não é agente, modelo nem `todos` gera aviso (com
    sugestão de nome parecido); `pedir(D, g)` exige que algum agente tenha um plano `+!g` com a mesma
    aridade. Crenças enviadas com `contar` contam como fonte dos eventos `+b`/`-b` em todos os agentes.
-8. Avisos (não impedem a execução): evento que nunca será gerado, variável que
+8. Regras (`cabeca :- condicoes.`): toda variável da cabeça precisa aparecer num literal positivo
+   das condições (senão é erro); uma regra não gera eventos, então um plano `+b` para uma crença
+   que só é deduzida gera aviso.
+9. Fonte (`[fonte(F)]`): uma variável fica ligada como átomo; um átomo precisa ser `eu`,
+   `percepcao` ou o nome de um agente (senão aviso). Objetivos não têm fonte (erro).
+10. `consultar(D, lit)` e `desistir(g)` aceitam variáveis livres (são a pergunta / "qualquer valor");
+    `desistir(g)` exige que exista um plano `+!g` (erro, com sugestão de nome parecido).
+11. Avisos (não impedem a execução): evento que nunca será gerado, variável que
    aparece uma só vez, alvo de `perseguir`/`fugir` que não é agente nem objeto
    do ambiente, crença usada com aridades diferentes.
 
@@ -107,6 +119,22 @@ ponto porque a parte fracionária exige um dígito depois do `.`.
   impede que um laço de eventos trave o quadro da engine.
 - Um erro em tempo de execução (ex.: divisão por zero com variáveis) é
   registrado no log e interrompe só aquele plano; o jogo continua.
+- **Regras** são avaliadas por encadeamento para trás (profundidade até 12) sempre que uma condição
+  usa a crença, inclusive dentro de `nao`. A crença deduzida aparece no painel Mentes como DEDUZ.
+- **Fonte**: toda crença guarda de onde veio: `percepcao` (colocada pelo jogo), `eu` (o próprio
+  agente fez `+b`, ou foi deduzida) ou o nome do agente que contou. No evento `-b` a fonte é quem
+  fez a crença sumir: o agente que desmentiu, `eu` quando o próprio agente tirou, `percepcao` quando o
+  mundo mudou. `+pedido(N)[fonte(robo1)]` só reage ao que o robo1 contou.
+- **Manutenção** (`enquanto`): no começo de cada ciclo, cada intenção confere a condição dos planos
+  em andamento. Se deixou de valer, a ação pendente é cancelada, os quadros de cima são cortados e o
+  objetivo falha com o motivo "enquanto X deixou de valer" (vale o `-!g`). Um plano que já executou
+  todas as ações não é mais conferido.
+- **desistir(g)** larga, sem falha, as intenções que estão perseguindo `g` (ou prestes a chamar `!g`)
+  e foram criadas antes da atual; a intenção que nasceu do mesmo evento novo não é largada.
+- **Intercalação**: no modo com intenções cada agente tem várias intenções. A intenção "da vez"
+  executa normalmente; as outras avançam só ações mentais (mudar crenças, comunicação, `desistir`,
+  `imprimir`). Uma ação externa ou um subobjetivo espera a vez. Assim um recado é tratado na hora,
+  mesmo com o corpo ocupado.
 - Na engine, o ciclo de raciocínio roda em `atualizar_tardio` (depois dos scripts do quadro):
   primeiro os componentes do jogo geram as percepções do quadro, depois os
   agentes reagem. Percepções que não mudaram não geram eventos; "pulsos"
@@ -115,16 +143,18 @@ ponto porque a parte fracionária exige um dígito depois do `.`.
 ## Comunicação entre agentes
 
 Em vez de deixar um recado no mundo e cada agente ir olhar, um agente pode mexer direto na mente do
-outro (são os atos de fala `tell`, `untell` e `achieve` do Jason):
+outro (são os atos de fala `tell`, `untell`, `achieve` e `askAll` do Jason):
 
 | Ação | Efeito no destino |
 |---|---|
 | `contar(robo2, pronto)` | `robo2` passa a acreditar em `pronto` (evento `+pronto` nele) |
 | `desmentir(robo2, pronto)` | `robo2` deixa de acreditar em `pronto` (evento `-pronto`) |
 | `pedir(robo2, limpar_maquina)` | `robo2` ganha o objetivo (evento `+!limpar_maquina`) |
+| `consultar(robo2, anotado(_N))` | pergunta: `robo2` conta de volta cada `anotado(...)` em que acredita (fatos e regras); sem resposta, nada acontece |
 
 O destino pode ser o nome de um agente ou instância (`robo2`), uma variável ligada (`contar(R, ...)`
-com `vez(R)` no contexto) ou `todos` (todos os outros agentes vivos). Cada crença recebida guarda quem
+com `vez(R)` no contexto) ou `todos` (todos os outros agentes vivos; sozinho, não faz nada e não falha).
+A crença `meu_nome(Eu)` é colocada em cada agente no início (como `.my_name` do Jason). Cada crença recebida guarda quem
 a contou (como a anotação `source` do Jason) e aparece assim no painel **Mentes**. No modo com
 intenções, um destino que não existe faz a ação falhar (e o agente procura um plano `-!g`).
 
@@ -141,9 +171,12 @@ agente robo2 {
 ## Painel Mentes (F2)
 
 Em qualquer jogo com `ServicoAgentes`, F2 abre um painel com a mente do agente escolhido (pelas abas
-ou clicando no personagem): **PERCEBE** (percepções que o jogo coloca), **ACREDITA** (crenças próprias
-e as contadas por outro agente, com a origem), **EVENTOS NA FILA**, **INTENÇÕES** (a pilha de cada
-intenção, com a ação atual destacada e as variáveis ligadas) e **PENSOU** (últimos passos do log).
+ou clicando no personagem). É uma janela que se arrasta pelo título, muda de tamanho pelo canto e rola
+com a roda. Seções: **O QUE ELE VÊ** (percepções), **O QUE ELE SABE** (crenças próprias), **O QUE ELE
+DEDUZ** (crenças vindas de regras), **O QUE CONTARAM** (agrupado por quem contou), **O QUE ESTÁ
+FAZENDO** (cada intenção: cadeia de objetivos, o evento que a criou, a ação de agora e as próximas,
+variáveis), **PARA PENSAR** (eventos na fila) e **ÚLTIMOS PENSAMENTOS** (log; desistências e
+`enquanto` em laranja, consultas em roxo). A aba Todos resume cada agente numa linha.
 
 ## Ações da engine (disponíveis em qualquer jogo)
 

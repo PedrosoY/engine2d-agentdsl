@@ -1,2 +1,14 @@
-// Fase 10: O zelador (janela robo2)
-+!limpar_maquina <- limpar.
+// Fase 10: O cliente mudou de ideia (janela robo2)
++pedido(N, _S, _K, _T) <- !fazer(N).
+-pedido(N, _S, _K, _T)[fonte(robo1)] <- desistir(fazer(N)).
++!fazer(N) <- jogar_fora; pegar_casquinha; !sorvete(N); !caldar(N); !cobrir(N);
+    deixar(bancada3); !esquecer(N); contar(robo1, pronto(N)).
+-!fazer(N) : esperando(N) & pedido(N, _S, _K, _T) <- !fazer(N).
+-!fazer(N) <- jogar_fora; !esquecer(N).
++!sorvete(N) : pedido(N, S, _K, _T) <- adicionar_sorvete(S).
++!caldar(N) : pedido(N, _S, nada, _T) <- verdadeiro.
++!caldar(N) : pedido(N, _S, K, _T) <- adicionar_calda(K).
++!cobrir(N) : pedido(N, _S, _K, nada) <- verdadeiro.
++!cobrir(N) : pedido(N, _S, _K, T) <- adicionar_cobertura(T).
++!esquecer(N) : pedido(N, S, K, T) <- -pedido(N, S, K, T).
++!esquecer(_N) <- verdadeiro.

@@ -1,6 +1,11 @@
 // Fase 8: Linha de produção (janela robo1)
-+!produzir <- perguntar_pedido; !montar; deixar_na_bancada; contar(robo2, pronto);
-    !produzir.
--!produzir <- jogar_fora; !produzir.
-+!montar : pedido_sabor(S) <- pegar_casquinha; adicionar_sorvete(S).
--!montar <- jogar_fora; !montar.
++!produzir : refazer(N) & anotou(N, S, K, T) <- -refazer(N); !base(N, S, K, T); !produzir.
++!produzir : refazer(N) <- -refazer(N); !produzir.
++!produzir <- perguntar_pedido; !passar; !produzir.
+-!produzir <- !produzir.
++!passar : pedido_numero(N) & pedido_sabor(S) & pedido_calda(K) & pedido_cobertura(T)
+    <- !base(N, S, K, T).
++!base(N, S, K, T) <- pegar_casquinha; adicionar_sorvete(S); deixar(bancada1);
+    contar(robo2, fazer(N, K, T)).
+-!base(N, S, K, T) : esperando(N) <- jogar_fora; !base(N, S, K, T).
+-!base(_N, _S, _K, _T) <- jogar_fora.

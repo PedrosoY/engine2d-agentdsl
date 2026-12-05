@@ -1,7 +1,15 @@
 // Fase 12: A franquia (janela Todos os robôs)
-+!produzir <- perguntar_pedido; !montar; !cobrir; entregar; !produzir.
+cheguei.
++!produzir : cheguei <- -cheguei; consultar(todos, anotado(_N)); !produzir.
++!produzir : tem_pedido & pedido_numero(N) <- !montar; !finalizar; entregar;
+    desmentir(todos, anotado(N)); -anotado(N); !produzir.
++!produzir : esperando(N) & nao anotado(N) <- contar(todos, anotado(N)); +anotado(N);
+    perguntar(N); !produzir.
++!produzir <- esperar(0.5); !produzir.
 -!produzir <- jogar_fora; !produzir.
 +!montar : pedido_sabor(S) <- pegar_casquinha; adicionar_sorvete(S).
--!montar <- jogar_fora; !montar.
-+!cobrir : pedido_cobertura(C) <- adicionar_cobertura(C).
-+!cobrir : nao pedido_cobertura(_) <- verdadeiro.
++!finalizar : pedido_calda(K) & pedido_cobertura(T) <- !caldar(K); !cobrir(T).
++!caldar(nada) <- verdadeiro.
++!caldar(K) <- adicionar_calda(K).
++!cobrir(nada) <- verdadeiro.
++!cobrir(T) <- adicionar_cobertura(T).

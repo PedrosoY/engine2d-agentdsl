@@ -355,14 +355,15 @@ trata a falha de uma etapa:</p>
 depois <code>entregar</code>). <code>verdadeiro</code> como corpo é um plano que não faz nada.</p>
 <h2>2.5 Comunicação entre agentes</h2>
 <p>Um agente pode mexer direto na mente de outro, sem passar pelo mundo. São três ações da própria linguagem
-(palavras reservadas), equivalentes aos atos de fala <i>tell</i>, <i>untell</i> e <i>achieve</i> do Jason:</p>
+(palavras reservadas), equivalentes aos atos de fala <i>tell</i>, <i>untell</i>, <i>achieve</i> e <i>askAll</i> do Jason:</p>
 <table><tr><th>Ação</th><th>O que acontece no destino</th></tr>
 <tr><td><code>contar(robo2, pronto)</code></td><td>passa a acreditar em <code>pronto</code>: evento <code>+pronto</code></td></tr>
 <tr><td><code>desmentir(robo2, pronto)</code></td><td>deixa de acreditar: evento <code>-pronto</code></td></tr>
-<tr><td><code>pedir(robo2, limpar_maquina)</code></td><td>ganha o objetivo: evento <code>+!limpar_maquina</code></td></tr></table>
+<tr><td><code>pedir(robo2, limpar_maquina)</code></td><td>ganha o objetivo: evento <code>+!limpar_maquina</code></td></tr>
+<tr><td><code>consultar(robo2, anotado(_N))</code></td><td>responde: conta de volta cada <code>anotado(...)</code> em que acredita (fatos e regras)</td></tr></table>
 <p>O destino é o nome de um agente (ou instância), uma variável ligada no contexto, ou <code>todos</code>. Cada crença
 recebida guarda quem a contou, como a anotação <code>source</code> do Jason. Gramática:
-<code>acao = ato "(" destino "," literal ")"</code>, com <code>ato = contar | desmentir | pedir</code> e
+<code>acao = ato "(" destino "," literal ")"</code>, com <code>ato = contar | desmentir | pedir | consultar</code> e
 <code>destino = IDENT | VAR</code>; a decisão continua LL(1), porque cada ato começa com a sua palavra reservada.</p>
 {pre('''// atendente: anota a comanda e passa o pedido para a mente do sorveteiro
 +!atender <- perguntar_pedido; !passar; !atender.
@@ -374,6 +375,33 @@ recebida guarda quem a contou, como a anotação <code>source</code> do Jason. G
 agente gera aviso com sugestão de nome; <code>pedir</code> exige que algum agente tenha o plano <code>+!g</code>; e uma
 crença enviada com <code>contar</code> conta como fonte de eventos <code>+b</code> em todos os agentes (assim
 <code>+pedido(N, S, C)</code> no sorveteiro não gera o aviso "evento que nunca será gerado").</p>
+<h2>2.6 Mais BDI: regras, fonte, manutenção e desistência</h2>
+<p>Cinco construções aproximam a AgentDSL do modelo BDI do Jason. Todas aparecem nas últimas fases da Fábrica de
+Sorvete:</p>
+<table><tr><th>Construção</th><th>O que faz</th></tr>
+<tr><td><code>disponivel(R) :- sorveteiro(R) &amp; nao ocupado(R).</code></td><td><b>regra</b>: a crença é deduzida
+sempre que as condições valem (encadeamento para trás, como em Prolog); não gera eventos</td></tr>
+<tr><td><code>pedido(N)[fonte(F)]</code></td><td><b>fonte</b> da crença: <code>percepcao</code>, <code>eu</code> ou o agente
+que contou; vale no contexto e no gatilho (<code>-pedido(N)[fonte(robo1)]</code> só reage ao desmentido do robo1)</td></tr>
+<tr><td><code>consultar(todos, anotado(_N))</code></td><td><b>pergunta</b>: as variáveis livres são o que se quer saber</td></tr>
+<tr><td><code>+!fazer(N) enquanto esperando(N) &lt;- ...</code></td><td><b>condição de manutenção</b>: se deixa de valer
+no meio do plano, a ação em andamento é cancelada e o objetivo falha (vale o <code>-!fazer</code>)</td></tr>
+<tr><td><code>desistir(fazer(N))</code></td><td>larga, sem falha, as intenções que estão perseguindo
+<code>fazer(N)</code> (como <code>.drop_intention</code> do Jason)</td></tr></table>
+<p>Juntas elas fazem a <b>revisão de crenças</b> da fase 10: o cliente muda de ideia, o atendente
+<code>desmentir</code> o pedido velho e <code>contar</code> o novo; o sorveteiro larga o sorvete velho e começa o novo:</p>
+{pre('''// sorveteiro
++pedido(N, _S, _K, _T) <- !fazer(N).
+-pedido(N, _S, _K, _T)[fonte(robo1)] <- desistir(fazer(N)).
++!fazer(N) enquanto esperando(N) <- jogar_fora; pegar_casquinha; !sorvete(N); !caldar(N);
+    !cobrir(N); entregar_para(N).
+-!fazer(N) : esperando(N) & pedido(N, _S, _K, _T) <- !fazer(N).
+-!fazer(N) <- jogar_fora.''')}
+<p>Na análise semântica: toda variável da cabeça de uma regra precisa aparecer nas condições; um plano
+<code>+b</code> para uma crença só deduzida gera aviso (regras não geram eventos); a fonte precisa ser <code>eu</code>,
+<code>percepcao</code>, um agente ou uma variável; <code>desistir(g)</code> exige um plano <code>+!g</code>.
+A gramática continua LL(1): <code>:-</code> e <code>[</code> são tokens novos, e <code>enquanto</code>,
+<code>desistir</code> e <code>consultar</code> são palavras reservadas.</p>
 """)
 
     # 3 ---------------------------------------------------------------------
@@ -463,7 +491,11 @@ passa a conferir essas ações também. Assim o jogador da Fábrica de Sorvete r
 <li><code>!g</code> no meio do plano <b>empilha</b> o plano de g; o que vem depois espera g terminar;</li>
 <li><code>!g</code> no fim do plano é uma <b>chamada de cauda</b>: o quadro atual sai antes, então repetir para sempre não faz a pilha crescer;</li>
 <li>se uma ação falha (<code>concluir(False)</code> ou a ação devolve <code>False</code>), a falha <b>sobe pela pilha</b> até achar um plano <code>-!g</code> aplicável; ele roda no lugar de g e depois a intenção continua após <code>!g</code>. Se nenhum trata, a intenção é descartada;</li>
-<li>o agente cuida de uma intenção por vez, na ordem em que surgiram (no máximo 40).</li>
+<li><b>intercalação</b>: o agente tem várias intenções (no máximo 40). A intenção "da vez" executa normalmente; as
+outras avançam só ações mentais (mudar crenças, comunicação, <code>desistir</code>, <code>imprimir</code>). Uma ação
+externa ou um subobjetivo espera a vez. Assim um recado é tratado na hora, mesmo com o corpo ocupado;</li>
+<li><b>manutenção</b>: no começo de cada ciclo, as condições <code>enquanto</code> dos planos em andamento são conferidas;
+a que deixou de valer cancela a ação pendente e faz o objetivo falhar.</li>
 </ul>
 {fig("intencao.png", 470, "A intenção do robô: a pilha guarda onde cada plano parou; PENDENTE pausa; falha procura um -!g.")}
 <p>Do lado do jogo, uma ação que demora fica assim (trecho de <code>ProjetoSorveteria/Assets/Scripts/Robo.py</code>):</p>
@@ -504,21 +536,22 @@ qualquer jogo. Cada jogo acrescenta as suas com decoradores, e a análise semân
 
     # 7 ---------------------------------------------------------------------
     a(f"""<h1>7. Exemplo completo: a Fábrica de Sorvete</h1>
-<p>Na Fábrica de Sorvete v2 o jogador não controla os robôs pelo teclado: ele escreve o programa deles. São 12 fases,
-cada uma ensinando uma parte da linguagem:</p>
+<p>Na Fábrica de Sorvete v2 o jogador não controla os robôs pelo teclado: ele escreve o programa deles. São 13 fases
+progressivas, cada uma acrescentando uma ideia; a última tem 4 robôs usando tudo ao mesmo tempo:</p>
 <table><tr><th>Fase</th><th>O que ensina</th></tr>
-<tr><td>1. O primeiro sorvete</td><td>objetivo <code>+!comecar</code> e sequência de ações</td></tr>
+<tr><td>1. O primeiro sorvete</td><td>objetivo e sequência de ações: <code>+!produzir &lt;- a; b; c.</code></td></tr>
 <tr><td>2. Sem parar</td><td>um objetivo chamando a si mesmo (repetição por chamada de cauda)</td></tr>
 <tr><td>3. Quando dá errado</td><td>falha e <code>-!objetivo</code>; o robô continua depois</td></tr>
-<tr><td>4. Cada um pede um sabor</td><td>contexto e variáveis: <code>pedido_sabor(S)</code></td></tr>
-<tr><td>5. Com ou sem cobertura</td><td>vários planos para o mesmo objetivo, <code>nao</code>, <code>verdadeiro</code></td></tr>
-<tr><td>6. Dois robôs</td><td>vários agentes com o mesmo programa, cada um com suas crenças</td></tr>
-<tr><td>7. Memória</td><td>crenças próprias: <code>feitos(0)</code>, <code>-+feitos(N + 1)</code>, <code>N &gt;= 3</code></td></tr>
-<tr><td>8. Linha de produção</td><td><code>contar(robo2, pronto)</code>: o robo1 monta e põe a crença na mente do robo2, que cobre e entrega</td></tr>
-<tr><td>9. Atendente e sorveteiro</td><td>comanda com senha: <code>contar(robo2, pedido(N, S, C))</code> e <code>entregar_para(N)</code></td></tr>
-<tr><td>10. O zelador</td><td><code>pedir(robo2, limpar_maquina)</code>: dar um objetivo a outro agente</td></tr>
-<tr><td>11. A equipe</td><td>destino em variável: o atendente reveza os pedidos entre dois sorveteiros</td></tr>
-<tr><td>12. A franquia</td><td>agente gerente sem corpo, que percebe o caixa e compra robôs</td></tr></table>
+<tr><td>4. Cada um pede um sabor</td><td>percepções, contexto e variáveis: <code>pedido_sabor(S)</code></td></tr>
+<tr><td>5. Calda e cobertura</td><td>vários planos para o mesmo objetivo, <code>nao</code>, <code>verdadeiro</code></td></tr>
+<tr><td>6. Memória</td><td>crenças próprias, <code>-+crença</code>, comparações</td></tr>
+<tr><td>7. Dois robôs, uma fila</td><td>mentes separadas: <code>contar(todos, ...)</code> e <code>desmentir(todos, ...)</code> para não perguntar duas vezes ao mesmo cliente</td></tr>
+<tr><td>8. Linha de produção</td><td>cargos; <code>contar(robo2, ...)</code> e o plano <code>+crença</code> que reage</td></tr>
+<tr><td>9. O cliente foi embora</td><td><code>enquanto</code>: o robô larga o plano quando o mundo muda</td></tr>
+<tr><td>10. O cliente mudou de ideia</td><td>revisão de crença: <code>desmentir</code> + <code>contar</code>, <code>[fonte(robo1)]</code> e <code>desistir</code></td></tr>
+<tr><td>11. Quem está livre?</td><td>4 robôs; regras: <code>disponivel(R) :- sorveteiro(R) &amp; nao ocupado(R).</code></td></tr>
+<tr><td>12. A franquia</td><td><code>consultar(todos, anotado(_N))</code> e o agente gerente que compra robôs</td></tr>
+<tr><td>13. A sorveteria completa</td><td>2 atendentes e 2 sorveteiros com tudo: mudanças de ideia, pressa, falhas, regras, fontes</td></tr></table>
 <p>O caminho de uma ação, do texto até a tela:</p>
 <ol>
 <li>o jogador escreve o código e aperta Executar; o jogo monta <code>modelo robo1 {{ ... }}</code> e chama <code>ServicoAgentes.recompilar</code>;</li>
@@ -532,15 +565,18 @@ cada uma ensinando uma parte da linguagem:</p>
 <h2>7.1 Painel Mentes (F2)</h2>
 <p>Em qualquer jogo com agentes, F2 (ou o botão "Mentes" da Fábrica) abre um painel com a mente do agente escolhido,
 atualizada a cada quadro. É o equivalente ao <i>Mind Inspector</i> do Jason, só que dentro do jogo:</p>
+<p>É uma janela que se arrasta pelo título, muda de tamanho pelo canto e rola com a roda do mouse. Para cada agente:</p>
 <ul>
-<li><b>PERCEBE</b>: as percepções que o jogo coloca (é como o agente vê o mundo);</li>
-<li><b>ACREDITA</b>: crenças próprias e as que outro agente contou, com a origem (<code>&lt;- robo1</code>);</li>
-<li><b>EVENTOS NA FILA</b>: <code>+b</code>, <code>-b</code>, <code>+!g</code> esperando um plano;</li>
-<li><b>INTENÇÕES</b>: a pilha de objetivos, a ação atual entre colchetes e as variáveis ligadas;</li>
-<li><b>PENSOU</b>: os últimos passos do raciocínio (plano escolhido, falhas, mensagens recebidas).</li>
+<li><b>O QUE ELE VÊ</b>: as percepções que o jogo coloca, com uma frase explicando cada uma;</li>
+<li><b>O QUE ELE SABE</b>: as crenças que ele mesmo guardou;</li>
+<li><b>O QUE ELE DEDUZ</b>: as crenças que vêm das regras <code>:-</code>;</li>
+<li><b>O QUE CONTARAM</b>: as crenças recebidas, agrupadas por quem contou (a fonte);</li>
+<li><b>O QUE ESTÁ FAZENDO</b>: cada intenção, com o evento que a criou, a cadeia de objetivos, a ação de agora, as próximas e as variáveis;</li>
+<li><b>ÚLTIMOS PENSAMENTOS</b>: planos escolhidos, falhas, mensagens, desistências e condições <code>enquanto</code> que caíram.</li>
 </ul>
-{fig("mentes.png", 470, "Fase 9: a mente do sorveteiro. Ele espera o pegar_casquinha terminar, com N = 2, S = chocolate, C = cereja, recebidos do atendente.")}
-<p>O script <code>demo_sorveteria.py</code> joga as 12 fases sozinho (com o painel Mentes aberto nas fases em que os robôs conversam), digitando as soluções, com pausa (espaço) e
+<p>A aba Todos resume cada agente numa linha.</p>
+{fig("mentes.png", 470, "Fase 13: a mente do robo3. Ele sabe quem pediu cada sorvete, ouviu os dois atendentes e tem duas intenções: entregar o pedido 8 e, na vez dele, fazer o 11.")}
+<p>O script <code>demo_sorveteria.py</code> joga as 13 fases sozinho (com o painel Mentes aberto nas fases em que os robôs conversam), digitando as soluções, com pausa (espaço) e
 velocidade ajustável (+ e -).</p>
 """)
 
@@ -572,11 +608,11 @@ um ciclo por quadro.</div>
         ["Execução", "cada agente com seu ciclo, em threads; o ambiente responde de forma assíncrona", "síncrona: todos os agentes dão um passo por quadro, em <code>atualizar_tardio</code>, sem threads"],
         ["Ambiente", "classe Java separada, percepções por agente", "a própria cena da engine; percepções vêm dos componentes e só as mudanças viram eventos"],
         ["Ações do ambiente", "<code>executeAction</code> devolve sucesso ou falha", "funções Python com <code>@acao_dsl</code>; podem devolver <code>PENDENTE</code> e concluir depois"],
-        ["Ações internas", "<code>.print</code>, <code>.send</code>, <code>.my_name</code>..., biblioteca em Java", "só <code>imprimir</code>; o resto são ações da engine ou do jogo"],
-        ["Comunicação", "atos de fala: <code>.send(ag, tell | untell | achieve | askOne, ...)</code>, com <code>[source(ag)]</code>", "nativa, com sintaxe própria: <code>contar</code> (tell), <code>desmentir</code> (untell), <code>pedir</code> (achieve); destino por nome, variável ou <code>todos</code>; origem guardada; sem perguntas (askOne)"],
-        ["Crenças", "anotações (<code>[source(percept)]</code>), negação forte <code>~</code>, regras <code>:-</code>", "fatos simples; <code>nao</code> (negação por falha); sem regras nem anotações"],
-        ["Objetivos", "<code>!g</code> (realizar), <code>?g</code> (teste), <code>!!g</code> (nova intenção)", "<code>!g</code> e <code>-!g</code>; sem objetivos de teste"],
-        ["Intenções", "várias ao mesmo tempo, revezando uma ação de cada (round-robin)", "modo simples (plano inteiro de uma vez) ou modo com intenções: uma por vez, em ordem"],
+        ["Ações internas", "<code>.print</code>, <code>.send</code>, <code>.my_name</code>, <code>.drop_intention</code>..., biblioteca em Java", "<code>imprimir</code> e <code>desistir</code> (≈ <code>.drop_intention</code>); <code>meu_nome(Eu)</code> é uma crença colocada no início (≈ <code>.my_name</code>)"],
+        ["Comunicação", "atos de fala: <code>.send(ag, tell | untell | achieve | askOne, ...)</code>, com <code>[source(ag)]</code>", "nativa, com sintaxe própria: <code>contar</code> (tell), <code>desmentir</code> (untell), <code>pedir</code> (achieve), <code>consultar</code> (askAll, as respostas chegam como crenças); destino por nome, variável ou <code>todos</code>"],
+        ["Crenças", "anotações (<code>[source(percept)]</code>), negação forte <code>~</code>, regras <code>:-</code>", "fatos com fonte (<code>[fonte(F)]</code>: <code>percepcao</code>, <code>eu</code> ou o agente); regras <code>:-</code>; <code>nao</code> (negação por falha); sem negação forte nem outras anotações"],
+        ["Objetivos", "<code>!g</code> (realizar), <code>?g</code> (teste), <code>!!g</code> (nova intenção)", "<code>!g</code> e <code>-!g</code>; condição de manutenção <code>enquanto</code> (no Jason se faz com planos de falha e <code>.drop_intention</code>); sem objetivos de teste"],
+        ["Intenções", "várias ao mesmo tempo, revezando uma ação de cada (round-robin)", "modo simples (plano inteiro de uma vez) ou modo com intenções intercaladas: a da vez age no mundo, as outras avançam as ações mentais"],
         ["Seleção", "funções de seleção (evento, opção, intenção) trocáveis estendendo classes Java", "fixa: fila FIFO de eventos e primeiro plano aplicável na ordem do código"],
         ["Verificação", "a maior parte dos erros aparece ao executar", "análise semântica estática: ações, aridade, tipos, variáveis não ligadas, objetivos sem plano, avisos"],
         ["Tipos de agente", "um .asl por tipo; agentes criados no .mas2j ou com <code>.create_agent</code>", "<code>agente</code> (único) e <code>modelo</code> (tipo instanciado pelo jogo), com herança"],
@@ -591,8 +627,9 @@ dariam resultados diferentes a cada execução e exigiriam travas em cada acesso
 comportamento é reproduzível (os testes da Fábrica de Sorvete dependem disso).</li>
 <li><b>Análise estática forte</b>: o usuário é um estudante ou alguém fazendo um jogo; achar <code>pegar_casquina</code>
 antes de rodar é mais útil que descobrir no meio da partida.</li>
-<li><b>Núcleo menor</b>: regras, anotações gerais, perguntas (askOne) e objetivos de teste ficaram de fora para manter a gramática LL(1)
-e pequena. Eles poderiam ser acrescentados sem mudar a arquitetura.</li>
+<li><b>Núcleo menor</b>: negação forte, anotações gerais, objetivos de teste e funções de seleção trocáveis ficaram de fora
+para manter a gramática LL(1) e pequena. Regras, fonte, perguntas, manutenção e desistência entraram sem mudar a
+arquitetura: são o mínimo para o agente revisar crenças e reconsiderar intenções.</li>
 </ul>
 """)
 
@@ -654,8 +691,9 @@ programas errados. A versão à mão continua na engine por causa das mensagens 
     a(f"""<h1>10. Testes e números</h1>
 <ul>
 <li><code>tests/test_dsl.py</code>: léxico, sintático, semântico e execução, incluindo as soluções de todas as fases da Fábrica de Sorvete;</li>
-<li><code>tests/test_intencoes.py</code>: pausa e subobjetivo, <code>-!</code> que continua depois, recursão de cauda que não cresce a pilha, falha não tratada, falha que sobe, corpo <code>verdadeiro</code>, uma intenção por vez;</li>
-<li><code>tests/test_engine.py</code>: a Fábrica de Sorvete vence as fases com as soluções e "entope" a máquina na fase 8 sem a memória;</li>
+<li><code>tests/test_intencoes.py</code>: pausa e subobjetivo, <code>-!</code> que continua depois, recursão de cauda que não cresce a pilha, falha não tratada, falha que sobe, corpo <code>verdadeiro</code>;</li>
+<li><code>tests/test_bdi.py</code>: regras (inclusive na negação), fonte no contexto e no gatilho, <code>consultar</code>, <code>enquanto</code> que cancela a ação, <code>desistir</code> que não larga a intenção nova e a intercalação das intenções;</li>
+<li><code>tests/test_engine.py</code>: a Fábrica de Sorvete vence as fases com as soluções e "entope" a máquina sem a memória;</li>
 <li><code>tests/test_parser_ply.py</code>: equivalência das duas versões do front-end.</li>
 </ul>
 <p>O benchmark <code>benchmark_dsl.py</code> mede o tempo das três fases para programas de 10 a 2000 agentes, os

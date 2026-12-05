@@ -1,6 +1,9 @@
 // Fase 8: Linha de produção (janela robo2)
-+pronto <- -pronto; !finalizar.
-+!finalizar <- pegar_da_bancada; !cobrir; entregar.
--!finalizar <- jogar_fora.
-+!cobrir : pedido_cobertura(C) <- adicionar_cobertura(C).
-+!cobrir <- verdadeiro.
++fazer(N, K, T) <- -fazer(N, K, T); !finalizar(N, K, T).
++!finalizar(N, K, T) <- pegar(bancada1); !caldar(K); !cobrir(T); entregar_para(N).
+-!finalizar(N, _K, _T) : esperando(N) <- jogar_fora; contar(robo1, refazer(N)).
+-!finalizar(_N, _K, _T) <- jogar_fora.
++!caldar(nada) <- verdadeiro.
++!caldar(K) <- adicionar_calda(K).
++!cobrir(nada) <- verdadeiro.
++!cobrir(T) <- adicionar_cobertura(T).

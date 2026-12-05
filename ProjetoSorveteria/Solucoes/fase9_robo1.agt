@@ -1,3 +1,11 @@
-// Fase 9: Atendente e sorveteiro (janela robo1)
-+!atender <- perguntar_pedido; !passar; !atender.
-+!passar : anotou(N, S, C) <- contar(robo2, pedido(N, S, C)).
+// Fase 9: O cliente foi embora (janela robo1)
++!produzir : refazer(N) & anotou(N, S, K, T) <- -refazer(N); !base(N, S, K, T); !produzir.
++!produzir : refazer(N) <- -refazer(N); !produzir.
++!produzir <- perguntar_pedido; !passar; !produzir.
+-!produzir <- !produzir.
++!passar : pedido_numero(N) & pedido_sabor(S) & pedido_calda(K) & pedido_cobertura(T)
+    <- !base(N, S, K, T).
++!base(N, S, K, T) enquanto esperando(N) <- pegar_casquinha; adicionar_sorvete(S); deixar(bancada1);
+    contar(robo2, fazer(N, K, T)).
+-!base(N, S, K, T) : esperando(N) <- jogar_fora; !base(N, S, K, T).
+-!base(_N, _S, _K, _T) <- jogar_fora.

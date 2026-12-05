@@ -1,7 +1,11 @@
-// Fase 9: Atendente e sorveteiro (janela robo2)
-+pedido(N, S, C) <- -pedido(N, S, C); !fazer(N, S, C).
-+!fazer(N, S, C) <- pegar_casquinha; adicionar_sorvete(S); !cobrir(C); entregar_para(N).
--!fazer(N, S, C) : esperando(N) <- jogar_fora; !fazer(N, S, C).
--!fazer(_N, _S, _C) <- jogar_fora.
+// Fase 9: O cliente foi embora (janela robo2)
++fazer(N, K, T) <- -fazer(N, K, T); !finalizar(N, K, T).
++!finalizar(N, K, T) enquanto esperando(N) <- pegar(bancada1); !caldar(K); !cobrir(T);
+    entregar_para(N).
+-!finalizar(N, _K, _T) : esperando(N) <- jogar_fora; contar(robo1, refazer(N)).
+-!finalizar(_N, _K, _T) : segurando <- jogar_fora.
+-!finalizar(_N, _K, _T) <- pegar(bancada1); jogar_fora.
++!caldar(nada) <- verdadeiro.
++!caldar(K) <- adicionar_calda(K).
 +!cobrir(nada) <- verdadeiro.
-+!cobrir(C) <- adicionar_cobertura(C).
++!cobrir(T) <- adicionar_cobertura(T).

@@ -69,8 +69,8 @@
           "tag": "",
           "ativo": true,
           "transform": {
-            "x": 640.0,
-            "y": 100.0,
+            "x": 705.0,
+            "y": 92.0,
             "rotacao": 0.0,
             "escala_x": 4.0,
             "escala_y": 4.0
@@ -92,8 +92,8 @@
           "tag": "",
           "ativo": true,
           "transform": {
-            "x": 700.0,
-            "y": 100.0,
+            "x": 705.0,
+            "y": 150.0,
             "rotacao": 0.0,
             "escala_x": 4.0,
             "escala_y": 4.0
@@ -115,11 +115,11 @@
           "tag": "",
           "ativo": true,
           "transform": {
-            "x": 670.0,
-            "y": 160.0,
+            "x": 748.0,
+            "y": 120.0,
             "rotacao": 0.0,
-            "escala_x": 4.0,
-            "escala_y": 4.0
+            "escala_x": 3.0,
+            "escala_y": 3.0
           },
           "componentes": [
             {
@@ -138,11 +138,11 @@
           "tag": "",
           "ativo": true,
           "transform": {
-            "x": 735.0,
-            "y": 165.0,
+            "x": 745.0,
+            "y": 185.0,
             "rotacao": 0.0,
-            "escala_x": 4.0,
-            "escala_y": 4.0
+            "escala_x": 3.5,
+            "escala_y": 3.5
           },
           "componentes": [
             {
@@ -270,11 +270,40 @@
           "filhos": []
         },
         {
+          "nome": "bancada3",
+          "tag": "",
+          "ativo": true,
+          "transform": {
+            "x": 540.0,
+            "y": 505.0,
+            "rotacao": 0.0,
+            "escala_x": 5.0,
+            "escala_y": 5.0
+          },
+          "componentes": [
+            {
+              "tipo": "SpriteRenderer",
+              "campos": {
+                "imagem": "Assets/Sprites/Estacoes/bancada.png",
+                "ordem": 2
+              }
+            },
+            {
+              "tipo": "Estacao",
+              "campos": {
+                "nome_dsl": "bancada3",
+                "lado": -1.0
+              }
+            }
+          ],
+          "filhos": []
+        },
+        {
           "nome": "armazem",
           "tag": "",
           "ativo": true,
           "transform": {
-            "x": 90.0,
+            "x": 70.0,
             "y": 110.0,
             "rotacao": 0.0,
             "escala_x": 5.0,
@@ -303,7 +332,7 @@
           "tag": "",
           "ativo": true,
           "transform": {
-            "x": 215.0,
+            "x": 175.0,
             "y": 110.0,
             "rotacao": 0.0,
             "escala_x": 5.0,
@@ -328,11 +357,11 @@
           "filhos": []
         },
         {
-          "nome": "bancada",
+          "nome": "bancada1",
           "tag": "",
-          "ativo": false,
+          "ativo": true,
           "transform": {
-            "x": 345.0,
+            "x": 280.0,
             "y": 110.0,
             "rotacao": 0.0,
             "escala_x": 5.0,
@@ -349,7 +378,65 @@
             {
               "tipo": "Estacao",
               "campos": {
-                "nome_dsl": "bancada",
+                "nome_dsl": "bancada1",
+                "lado": 1.0
+              }
+            }
+          ],
+          "filhos": []
+        },
+        {
+          "nome": "caldas",
+          "tag": "",
+          "ativo": true,
+          "transform": {
+            "x": 385.0,
+            "y": 110.0,
+            "rotacao": 0.0,
+            "escala_x": 5.0,
+            "escala_y": 5.0
+          },
+          "componentes": [
+            {
+              "tipo": "SpriteRenderer",
+              "campos": {
+                "imagem": "Assets/Sprites/Estacoes/caldas.png",
+                "ordem": 2
+              }
+            },
+            {
+              "tipo": "Estacao",
+              "campos": {
+                "nome_dsl": "caldas",
+                "lado": 1.0
+              }
+            }
+          ],
+          "filhos": []
+        },
+        {
+          "nome": "bancada2",
+          "tag": "",
+          "ativo": true,
+          "transform": {
+            "x": 490.0,
+            "y": 110.0,
+            "rotacao": 0.0,
+            "escala_x": 5.0,
+            "escala_y": 5.0
+          },
+          "componentes": [
+            {
+              "tipo": "SpriteRenderer",
+              "campos": {
+                "imagem": "Assets/Sprites/Estacoes/bancada.png",
+                "ordem": 2
+              }
+            },
+            {
+              "tipo": "Estacao",
+              "campos": {
+                "nome_dsl": "bancada2",
                 "lado": 1.0
               }
             }
@@ -359,9 +446,9 @@
         {
           "nome": "coberturas",
           "tag": "",
-          "ativo": false,
+          "ativo": true,
           "transform": {
-            "x": 480.0,
+            "x": 595.0,
             "y": 110.0,
             "rotacao": 0.0,
             "escala_x": 5.0,

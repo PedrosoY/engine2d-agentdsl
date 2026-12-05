@@ -960,7 +960,7 @@ Todos os jogos abrem em **tela cheia** (o jogo é desenhado na resolução dele 
 - `GerenteTD.py`: loja, construção, melhoria, venda e painel.
 - `Mapa.py`: o caminho dos inimigos.
 
-**ProjetoSorveteria** (The Farmer Was Replaced + Papa's Freezeria):
+**ProjetoSorveteriaV1** (a primeira versão; The Farmer Was Replaced + Papa's Freezeria):
 - Tela de início → fábrica vazia, só com o armazém e um robô no centro. A janela de **Informação**
   ensina a sintaxe passo a passo: pegar e devolver uma casquinha, ver uma falha (a casquinha quebra) e
   tratá-la com um objetivo, e então montar e vender o primeiro sorvete.
@@ -992,5 +992,16 @@ Todos os jogos abrem em **tela cheia** (o jogo é desenhado na resolução dele 
   plano de cima continua de onde parou.
 - Erros comuns (faltou `.`, `,` em vez de `;`, `Creme` maiúsculo, nome errado...) aparecem com
   explicação e dica (`Erros.py`). F1 lista tudo, inclusive os erros comuns.
+
+**ProjetoSorveteria** (v2, fases fixas): 13 fases, cada uma acrescenta uma ideia do BDI até a última,
+com 4 robôs (2 atendentes e 2 sorveteiros) lidando com tudo ao mesmo tempo:
+- 1–6, um robô: plano, repetição, falha (`-!g`), percepções e variáveis, vários planos, crenças próprias.
+- 7–8, dois robôs: mentes separadas (`contar`/`desmentir`) e linha de produção.
+- 9 `enquanto`: o cliente com pressa vai embora e o robô larga o plano sozinho.
+- 10 revisão de crença: o cliente muda o sabor; o atendente `desmentir` + `contar`, o sorveteiro reage a
+  `-pedido(...)[fonte(robo1)]` com `desistir(fazer(N))` e começa o novo pedido.
+- 11 regras: `disponivel(R) :- sorveteiro(R) & nao ocupado(R).` escolhe quem está livre.
+- 12 `consultar(todos, anotado(_N))`: quem chega pergunta aos outros o que já foi anotado.
+- 13 tudo junto. O painel Mentes (F2) mostra o que cada robô vê, sabe, deduz e ouviu (e de quem).
 
 Para criar o seu: **Novo projeto**, copie as imagens que quiser e comece pela seção 4.

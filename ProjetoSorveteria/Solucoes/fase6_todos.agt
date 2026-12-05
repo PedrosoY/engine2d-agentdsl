@@ -1,7 +1,12 @@
-// Fase 6: Dois robôs (janela Todos os robôs)
-+!produzir <- perguntar_pedido; !montar; !cobrir; entregar; !produzir.
+// Fase 6: Memória (janela Todos os robôs)
+feitos(0).
++!produzir <- perguntar_pedido; !montar; !finalizar; entregar; !produzir.
 -!produzir <- jogar_fora; !produzir.
-+!montar : pedido_sabor(S) <- pegar_casquinha; adicionar_sorvete(S).
--!montar <- jogar_fora; !montar.
-+!cobrir : pedido_cobertura(C) <- adicionar_cobertura(C).
-+!cobrir : nao pedido_cobertura(_) <- verdadeiro.
++!montar : feitos(N) & N >= 3 <- limpar; -+feitos(0); !montar.
++!montar : pedido_sabor(S) & feitos(N) <- pegar_casquinha; adicionar_sorvete(S);
+    -+feitos(N + 1).
++!finalizar : pedido_calda(K) & pedido_cobertura(T) <- !caldar(K); !cobrir(T).
++!caldar(nada) <- verdadeiro.
++!caldar(K) <- adicionar_calda(K).
++!cobrir(nada) <- verdadeiro.
++!cobrir(T) <- adicionar_cobertura(T).

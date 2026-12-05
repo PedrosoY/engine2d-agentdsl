@@ -1,10 +1,13 @@
-// Fase 7: Memória (janela Todos os robôs)
-feitos(0).
-+!produzir <- perguntar_pedido; !montar; !cobrir; entregar; !produzir.
+// Fase 7: Dois robôs, uma fila (janela Todos os robôs)
++!produzir : tem_pedido & pedido_numero(N) <- !montar; !finalizar; entregar;
+    desmentir(todos, anotado(N)); -anotado(N); !produzir.
++!produzir : esperando(N) & nao anotado(N) <- contar(todos, anotado(N)); +anotado(N);
+    perguntar(N); !produzir.
++!produzir <- esperar(0.5); !produzir.
 -!produzir <- jogar_fora; !produzir.
-+!montar : feitos(N) & N >= 3 <- limpar; -+feitos(0); !montar.
-+!montar : pedido_sabor(S) & feitos(N) <- pegar_casquinha; adicionar_sorvete(S);
-    -+feitos(N + 1).
--!montar <- jogar_fora; !montar.
-+!cobrir : pedido_cobertura(C) <- adicionar_cobertura(C).
-+!cobrir : nao pedido_cobertura(_) <- verdadeiro.
++!montar : pedido_sabor(S) <- pegar_casquinha; adicionar_sorvete(S).
++!finalizar : pedido_calda(K) & pedido_cobertura(T) <- !caldar(K); !cobrir(T).
++!caldar(nada) <- verdadeiro.
++!caldar(K) <- adicionar_calda(K).
++!cobrir(nada) <- verdadeiro.
++!cobrir(T) <- adicionar_cobertura(T).

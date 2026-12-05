@@ -13,12 +13,19 @@ class Cliente(Componente):
     pedido = None            # {"sabor": ..., "cobertura": ... | None}
     paciencia = 60.0
     total = 60.0
-    anotado_por = None       # nome do robô que anotou o pedido
-    senha = None             # número da comanda (fases com atendente)
+    numero = 0               # número que o cliente pega na porta (aparece na plaquinha)
+    mudar_em = None
+    mudou = 0.0
+    perguntas = ()
     estado = "chegando"      # chegando -> esperando -> saindo
     alvo = None
     humor = ""               # "feliz" | "bravo" (ao sair)
     t = 0.0
+
+    def iniciar(self):
+        self.perguntas = []      # robôs que perguntaram o pedido (mais de um = cliente irritado)
+        self.mudar_em = None     # segundos até mudar de ideia (fases em que o cliente muda o sabor)
+        self.mudou = 0.0         # tempo do destaque "mudei!" no balão
 
     def ir_para(self, x, y):
         self.alvo = (x, y)
@@ -35,6 +42,7 @@ class Cliente(Componente):
         self.t += dt
         if self.estado == "esperando":
             self.paciencia -= dt
+        self.mudou = max(0.0, self.mudou - dt)
         if self.alvo is None:
             return
         x, y = self.transform.x, self.transform.y
@@ -64,19 +72,20 @@ class Cliente(Componente):
             cor = (120, 230, 130) if self.humor == "feliz" else (255, 110, 100)
             ui.texto(x, y - 44, ":)" if self.humor == "feliz" else ":(", 18, ancora="center", cor=cor, negrito=True)
             return
-        w = 48 if self.pedido["cobertura"] else 30
-        ui.retangulo((x - w // 2, y - 72, w, 30), (250, 250, 245), borda=(60, 50, 50), raio=8)
-        ui.desenhar_imagem(ICONES[self.pedido["sabor"]], x - (9 if self.pedido["cobertura"] else 0), y - 57,
-                           tamanho=24)
-        if self.pedido["cobertura"]:
-            ui.desenhar_imagem(ICONES[self.pedido["cobertura"]], x + 13, y - 57, tamanho=16)
+        ped = self.pedido
+        icones = [ICONES[ped["sabor"]]] + [ICONES[ped[k]] for k in ("calda", "cobertura") if ped[k]]
+        w = 10 + 20 * len(icones)
+        # balão cinza = ninguém perguntou ainda; branco = alguém já sabe o pedido
+        ui.retangulo((x - w // 2, y - 72, w, 28), (250, 250, 245) if self.perguntas else (190, 192, 196),
+                     borda=(80, 150, 255) if self.mudou > 0 else (60, 50, 50), raio=8)
+        for k, ic in enumerate(icones):
+            ui.desenhar_imagem(ic, x - w // 2 + 15 + 20 * k, y - 58, tamanho=22 if k == 0 else 17)
         if self.estado == "esperando":
             f = max(0.0, self.paciencia / self.total)
             cor = (110, 220, 120) if f > 0.5 else ((250, 200, 70) if f > 0.25 else (250, 90, 80))
             ui.barra((x - 22, y - 38, 44, 5), f, cor=cor)
-        if self.senha is not None:
-            ui.retangulo((x + w // 2 - 2, y - 80, 24, 15), (255, 236, 150), borda=(90, 70, 30), raio=3)
-            ui.texto(x + w // 2 + 10, y - 73, f"#{self.senha}", 10, ancora="center", negrito=True,
-                     cor=(70, 50, 20), sombra=False)
-        if self.anotado_por:
-            ui.texto(x, y - 80, self.anotado_por, 10, ancora="center", negrito=True, cor=(255, 240, 160))
+        ui.retangulo((x - 14, y - 92, 28, 16), (255, 236, 150), borda=(90, 70, 30), raio=3)
+        ui.texto(x, y - 84, f"#{self.numero}", 11, ancora="center", negrito=True, cor=(70, 50, 20), sombra=False)
+        if len(self.perguntas) > 1:
+            ui.texto(x + 17, y - 84, f"x{len(self.perguntas)}", 12, ancora="midleft", negrito=True,
+                     cor=(255, 140, 90))

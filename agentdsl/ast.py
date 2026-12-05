@@ -83,12 +83,14 @@ class Literal:
 
 @dataclass
 class CondLiteral:
+    """lit, ``nao lit`` ou ``lit[fonte(F)]`` (de onde veio a crença: eu, percepcao ou o agente que contou)."""
     literal: Literal
     negado: bool = False
     pos: Posicao | None = None
+    fonte: object = None     # Atomo | Variavel | None
 
     def __str__(self):
-        return ("nao " if self.negado else "") + str(self.literal)
+        return ("nao " if self.negado else "") + str(self.literal) + (f"[fonte({self.fonte})]" if self.fonte else "")
 
 
 @dataclass
@@ -149,7 +151,29 @@ class AcaoComunicacao:
         return f"{self.ato}({self.destino}, {self.literal})"
 
 
+@dataclass
+class AcaoDesistir:
+    """desistir(g): larga as intenções que estão tentando alcançar o objetivo g (como o .drop_intention do
+    Jason). Variáveis sem valor casam com qualquer coisa."""
+    literal: Literal
+    pos: Posicao | None = None
+
+    def __str__(self):
+        return f"desistir({self.literal})"
+
+
 # --- estrutura do programa -------------------------------------------------
+@dataclass
+class Regra:
+    """cabeca :- condições.  Crença DEDUZIDA: vale quando as condições valem (como as regras do Jason)."""
+    cabeca: Literal
+    corpo: list = field(default_factory=list)
+    pos: Posicao | None = None
+
+    def __str__(self):
+        return f"{self.cabeca} :- {' & '.join(map(str, self.corpo))}."
+
+
 @dataclass
 class AcaoObjetivo:
     """!objetivo(args): pede ao agente que alcance um objetivo (dispara o evento +!objetivo)."""
@@ -166,6 +190,7 @@ class Evento:
     literal: Literal
     pos: Posicao | None = None
     objetivo: bool = False   # +!g (novo objetivo) / -!g (o objetivo falhou)
+    fonte: object = None     # +b[fonte(F)]: só reage se a crença veio de F
 
     @property
     def tipo(self) -> str:
@@ -173,7 +198,7 @@ class Evento:
         return self.op + ("!" if self.objetivo else "")
 
     def __str__(self):
-        return f"{self.tipo}{self.literal}"
+        return f"{self.tipo}{self.literal}" + (f"[fonte({self.fonte})]" if self.fonte else "")
 
 
 @dataclass
@@ -183,10 +208,12 @@ class Plano:
     contexto: list = field(default_factory=list)   # conjunção de condições
     acoes: list = field(default_factory=list)
     pos: Posicao | None = None
+    manutencao: list = field(default_factory=list)  # "enquanto C": se C deixar de valer, o plano é largado
 
     def __str__(self):
         ctx = f" : {' & '.join(map(str, self.contexto))}" if self.contexto else ""
-        return f"{self.evento}{ctx} <- {'; '.join(map(str, self.acoes))}."
+        man = f" enquanto {' & '.join(map(str, self.manutencao))}" if self.manutencao else ""
+        return f"{self.evento}{ctx}{man} <- {'; '.join(map(str, self.acoes))}."
 
 
 @dataclass
@@ -209,6 +236,7 @@ class Agente:
     pai: str | None = None     # herança: "agente guarda2 : guarda1 ..."
     pai_pos: Posicao | None = None
     eh_modelo: bool = False    # "modelo": não é criado no início; o jogo cria instâncias
+    regras: list = field(default_factory=list)   # crenças deduzidas (cabeca :- corpo.)
 
 
 @dataclass
@@ -228,11 +256,15 @@ def imprimir_arvore(no, nivel: int = 0) -> str:
             linhas.append(f"{pad}  Sprite \"{s.imagem}\" em ({s.x}, {s.y}) camada {s.camada}")
         for c in no.crencas:
             linhas.append(f"{pad}  Crenca {c}")
+        for r in no.regras:
+            linhas.append(f"{pad}  Regra {r}")
         for p in no.planos:
             linhas.append(f"{pad}  Plano")
             linhas.append(f"{pad}    Evento {'adicao' if p.evento.op == '+' else 'remocao'} {p.evento.literal}")
             for c in p.contexto:
                 linhas.append(f"{pad}    Contexto {c}")
+            for c in p.manutencao:
+                linhas.append(f"{pad}    Enquanto {c}")
             for a in p.acoes:
                 tipo = ("AcaoCrenca" if isinstance(a, AcaoCrenca) else
                         "Comunicacao" if isinstance(a, AcaoComunicacao) else "Acao")

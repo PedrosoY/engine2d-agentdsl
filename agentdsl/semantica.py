@@ -139,6 +139,7 @@ class AnalisadorSemantico:
                     proprias = {(c.nome, c.aridade) for c in ag.crencas}
                     ag.crencas = [c for c in pai.crencas if (c.nome, c.aridade) not in proprias] + ag.crencas
                     ag.planos = ag.planos + list(pai.planos)
+                    ag.regras = ag.regras + list(pai.regras)
                     if ag.sprite is None:
                         ag.sprite = pai.sprite
             vistos.setdefault(ag.nome, ag)
@@ -167,7 +168,8 @@ class AnalisadorSemantico:
                 if p.evento.objetivo and p.evento.op == "+":
                     self.objetivos_globais.add((p.evento.literal.nome, p.evento.literal.aridade))
                 for a in p.acoes:
-                    if isinstance(a, A.AcaoComunicacao) and a.ato == "contar":
+                    # a resposta de um consultar chega como se o outro tivesse contado
+                    if isinstance(a, A.AcaoComunicacao) and a.ato in ("contar", "consultar"):
                         self.contadas.add((a.literal.nome, a.literal.aridade))
         for ag in prog.agentes:
             if self.tabela.agentes.get(ag.nome) and self.tabela.agentes[ag.nome].pos is ag.pos:
@@ -209,6 +211,10 @@ class AnalisadorSemantico:
         # objetivos: cada plano +!g declara o objetivo g
         sim.objetivos = {(p.evento.literal.nome, p.evento.literal.aridade) for p in ag.planos
                          if p.evento.objetivo and p.evento.op == "+"}
+        # regras: crenças deduzidas (não geram eventos)
+        self.deduzidas = {(r.cabeca.nome, r.cabeca.aridade) for r in ag.regras}
+        for r in ag.regras:
+            self._regra(r, sim)
         # 3) planos
         for p in ag.planos:
             self._plano(p, sim, produzidas)
@@ -234,18 +240,77 @@ class AnalisadorSemantico:
     def _plano(self, p: A.Plano, sim: SimboloAgente, produzidas: set):
         t = self.tabela
         t.abrir_escopo()
+        if not hasattr(self, "deduzidas"):
+            self.deduzidas = set()
         ev = p.evento.literal
         if p.evento.objetivo:
             if p.evento.op == "-" and (ev.nome, ev.aridade) not in sim.objetivos:
                 self._aviso(f"'-!{ev.nome}' trata a falha de um objetivo que não tem plano '+!{ev.nome}'",
                             p.evento.pos)
+        elif (ev.nome, ev.aridade) in self.deduzidas and (ev.nome, ev.aridade) not in produzidas:
+            self._aviso(f"o evento '{p.evento}' nunca será gerado: '{ev.nome}' é deduzida por uma regra (:-) e "
+                        f"regras não geram eventos; use-a no contexto do plano", p.evento.pos)
         elif (ev.nome, ev.aridade) not in produzidas:
             self._aviso(f"o evento '{p.evento}' nunca será gerado: a crença '{ev.nome}/{ev.aridade}' "
                         f"não é inicial, não é percepção do ambiente e nenhum plano a adiciona", p.evento.pos)
         # O evento liga as variáveis que aparecem nele.
         self._ligar_literal(ev, sim)
+        if isinstance(p.evento.fonte, A.Variavel):
+            t.declarar_var(p.evento.fonte.nome, ATOMO, p.evento.fonte.pos)
+        if p.evento.fonte is not None and p.evento.objetivo:
+            self._erro("[fonte(...)] só vale para crenças, não para objetivos", p.evento.pos)
 
-        for cond in p.contexto:
+        self._condicoes(p.contexto, sim)
+        self._condicoes(p.manutencao, sim)
+
+        for a in p.acoes:
+            if isinstance(a, A.AcaoObjetivo):
+                self._usar_vars(a.literal, f"em '!{a.literal.nome}'")
+                if (a.literal.nome, a.literal.aridade) not in sim.objetivos:
+                    sug = self._parecida(a.literal.nome, {n for n, _ in sim.objetivos})
+                    self._erro(f"o objetivo '!{a.literal.nome}' não tem nenhum plano '+!{a.literal.nome}'"
+                               + (f" (quis dizer '!{sug}'?)" if sug else ""), a.pos)
+            elif isinstance(a, A.AcaoDesistir):
+                self._usar_vars(a.literal, "em 'desistir'", livres=True)
+                if (a.literal.nome, a.literal.aridade) not in sim.objetivos:
+                    sug = self._parecida(a.literal.nome, {n for n, _ in sim.objetivos})
+                    self._erro(f"'desistir({a.literal})': o agente não tem o objetivo '+!{a.literal.nome}'"
+                               + (f" (quis dizer '{sug}'?)" if sug else ""), a.pos)
+            elif isinstance(a, A.AcaoComunicacao):
+                self._comunicacao(a)
+            elif isinstance(a, A.AcaoCrenca):
+                self._usar_vars(a.literal, f"em '{a.op}{a.literal.nome}'")
+                tipos = [self._tipo_expr(x) for x in a.literal.args]
+                self._registrar_crenca(sim, a.literal, tipos)
+            else:
+                self._acao(a)
+
+        self._fechar_escopo_plano()
+
+    def _fechar_escopo_plano(self):
+        escopo = self.tabela.fechar_escopo()
+        for nome, info in escopo.items():
+            if info["usos"] == 1 and not nome.startswith("_"):
+                self._aviso(f"variável '{nome}' aparece uma só vez no plano (use _{nome} se for proposital)",
+                            info["pos"])
+
+    def _regra(self, r: A.Regra, sim):
+        """cabeca :- corpo. As condições ligam as variáveis; a cabeça só pode usar variáveis ligadas."""
+        self.tabela.abrir_escopo()
+        self._condicoes(r.corpo, sim)
+        for v in self._variaveis(r.cabeca):
+            info = self.tabela.buscar_var(v.nome)
+            if info is None:
+                self._erro(f"variável '{v.nome}' na cabeça da regra '{r.cabeca}' não aparece nas condições "
+                           f"depois de ':-'", v.pos)
+            else:
+                info["usos"] += 1
+        tipos = [self._tipo_expr(x) for x in r.cabeca.args]
+        self._registrar_crenca(sim, r.cabeca, tipos)
+        self._fechar_escopo_plano()
+
+    def _condicoes(self, conds, sim):
+        for cond in conds:
             if isinstance(cond, A.CondLiteral):
                 if cond.negado:
                     # Negação por falha: só é segura com variáveis já ligadas. A exceção são as
@@ -254,6 +319,15 @@ class AnalisadorSemantico:
                     self._checar_tipos_literal(cond.literal, sim)
                 else:
                     self._ligar_literal(cond.literal, sim)
+                f = cond.fonte
+                if isinstance(f, A.Variavel):
+                    if cond.negado:
+                        self._usar_vars(f, "em [fonte(...)]", anonimas_livres=True)
+                    else:
+                        self.tabela.declarar_var(f.nome, ATOMO, f.pos)
+                elif isinstance(f, A.Atomo) and f.nome not in ("eu", "percepcao") \
+                        and f.nome not in self.nomes_agentes and f.nome not in self.alvos_extras:
+                    self._aviso(f"fonte '{f.nome}' não é eu, percepcao nem um agente declarado", f.pos)
             elif isinstance(cond, A.Comparacao):
                 self._usar_vars(cond.esq, "na comparação")
                 self._usar_vars(cond.dir, "na comparação")
@@ -265,28 +339,6 @@ class AnalisadorSemantico:
                 elif DESCONHECIDO not in (te, td) and te != td:
                     self._aviso(f"comparação '{cond}' entre tipos diferentes ({te} e {td}) é sempre "
                                 f"{'falsa' if cond.op == '==' else 'verdadeira'}", cond.pos)
-
-        for a in p.acoes:
-            if isinstance(a, A.AcaoObjetivo):
-                self._usar_vars(a.literal, f"em '!{a.literal.nome}'")
-                if (a.literal.nome, a.literal.aridade) not in sim.objetivos:
-                    sug = self._parecida(a.literal.nome, {n for n, _ in sim.objetivos})
-                    self._erro(f"o objetivo '!{a.literal.nome}' não tem nenhum plano '+!{a.literal.nome}'"
-                               + (f" (quis dizer '!{sug}'?)" if sug else ""), a.pos)
-            elif isinstance(a, A.AcaoComunicacao):
-                self._comunicacao(a)
-            elif isinstance(a, A.AcaoCrenca):
-                self._usar_vars(a.literal, f"em '{a.op}{a.literal.nome}'")
-                tipos = [self._tipo_expr(x) for x in a.literal.args]
-                self._registrar_crenca(sim, a.literal, tipos)
-            else:
-                self._acao(a)
-
-        escopo = t.fechar_escopo()
-        for nome, info in escopo.items():
-            if info["usos"] == 1 and not nome.startswith("_"):
-                self._aviso(f"variável '{nome}' aparece uma só vez no plano (use _{nome} se for proposital)",
-                            info["pos"])
 
     def _ligar_literal(self, lit: A.Literal, sim):
         tipos_crenca = sim.crencas.get((lit.nome, lit.aridade))
@@ -319,7 +371,8 @@ class AnalisadorSemantico:
             sug = self._parecida(d.nome, self.nomes_agentes | self.alvos_extras)
             self._aviso(f"'{d.nome}' em '{a.ato}' não é um agente declarado"
                         + (f" (quis dizer '{sug}'?)" if sug else ""), d.pos)
-        self._usar_vars(lit, f"em '{a.ato}'")
+        # consultar(R, pedido(N, S)): as variáveis sem valor são a PERGUNTA (o outro preenche)
+        self._usar_vars(lit, f"em '{a.ato}'", livres=a.ato == "consultar")
         for arg in lit.args:
             self._tipo_expr(arg)
         if a.ato == "pedir" and (lit.nome, lit.aridade) not in self.objetivos_globais:
@@ -364,10 +417,11 @@ class AnalisadorSemantico:
                            arg.pos or a.pos)
 
     # --- expressões ---------------------------------------------------------
-    def _usar_vars(self, no, onde: str, anonimas_livres: bool = False):
-        """Toda variável usada precisa estar ligada antes (regra de escopo)."""
+    def _usar_vars(self, no, onde: str, anonimas_livres: bool = False, livres: bool = False):
+        """Toda variável usada precisa estar ligada antes (regra de escopo). ``livres``: variáveis sem
+        valor são permitidas (casam com qualquer coisa)."""
         for v in self._variaveis(no):
-            if anonimas_livres and v.nome.startswith("_") and self.tabela.buscar_var(v.nome) is None:
+            if (anonimas_livres and v.nome.startswith("_") or livres) and self.tabela.buscar_var(v.nome) is None:
                 continue
             info = self.tabela.buscar_var(v.nome)
             if info is None:

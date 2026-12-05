@@ -45,6 +45,8 @@ TRECHOS = [
     "agente c { +recado(pronto) : verdadeiro <- pegar; verdadeiro; entregar. -!g <- jogar_fora; !g. }",
     "agente e { +!g : vez(R) <- contar(R, pedido(N + 1, creme)); pedir(robo2, limpar); desmentir(todos, x). }",
     "/* comentário\n de bloco */ agente d { // linha\n  pos(1, 2). }",
+    "agente f { disp(R) :- s(R) & nao o(R)[fonte(eu)]. +p(N)[fonte(F)] : q(N)[fonte(a)] enquanto r(N) "
+    "<- desistir(g(N)); consultar(F, x(_Y)). +!g(_N) <- verdadeiro. }",
 ]
 
 

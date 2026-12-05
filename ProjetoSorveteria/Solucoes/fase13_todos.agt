@@ -1,0 +1,19 @@
+// Fase 13: A sorveteria completa (janela Todos os robôs)
++pedido(N, _S, _K, _T)[fonte(A)] <- +quem_pediu(N, A); !fazer(N).
+-pedido(N, _S, _K, _T)[fonte(A)] : A != eu <- desistir(fazer(N)).
++!fazer(N) enquanto esperando(N) <- jogar_fora; pegar_casquinha; !sorvete(N); !caldar(N);
+    !cobrir(N); entregar_para(N); !terminar(N).
+-!fazer(N) : esperando(N) & pedido(N, _S, _K, _T) <- !fazer(N).
+-!fazer(N) <- jogar_fora; !terminar(N).
++!terminar(N) : quem_pediu(N, A) & meu_nome(Eu) <- -quem_pediu(N, A); !esquecer(N);
+    desmentir(A, ocupado(Eu)); desmentir(todos, anotado(N)).
++!terminar(N) <- !esquecer(N).
+-!sorvete(N) : nao estragado <- limpar; !sorvete(N).
+-!caldar(N) : nao estragado <- repor_calda; !caldar(N).
++!sorvete(N) : pedido(N, S, _K, _T) <- adicionar_sorvete(S).
++!caldar(N) : pedido(N, _S, nada, _T) <- verdadeiro.
++!caldar(N) : pedido(N, _S, K, _T) <- adicionar_calda(K).
++!cobrir(N) : pedido(N, _S, _K, nada) <- verdadeiro.
++!cobrir(N) : pedido(N, _S, _K, T) <- adicionar_cobertura(T).
++!esquecer(N) : pedido(N, S, K, T) <- -pedido(N, S, K, T).
++!esquecer(_N) <- verdadeiro.

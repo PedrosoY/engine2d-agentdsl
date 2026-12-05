@@ -108,6 +108,40 @@ def unificar(padroes: list, valores: tuple, subst: dict) -> dict | None:
     return s
 
 
+class _Livre:
+    """Variável sem valor, mostrada pelo nome no log (ex.: consultar(robo2, idade(I)))."""
+    def __init__(self, nome):
+        self.nome = nome
+
+    def __str__(self):
+        return self.nome
+
+    __repr__ = __str__
+
+
+def _mostrar(no, s):
+    try:
+        return avaliar(no, s)
+    except ErroExecucao:
+        return _Livre(str(no))
+
+
+_LIVRE = object()      # argumento ainda sem valor (ao casar com a cabeça de uma regra)
+
+
+def _variaveis(no):
+    if isinstance(no, A.Variavel):
+        yield no
+    elif isinstance(no, (A.BinOp,)):
+        yield from _variaveis(no.esq)
+        yield from _variaveis(no.dir)
+    elif isinstance(no, A.Negativo):
+        yield from _variaveis(no.expr)
+    elif isinstance(no, A.Literal):
+        for a in no.args:
+            yield from _variaveis(a)
+
+
 COMPARADORES = {
     "<": lambda a, b: a < b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b,
     ">=": lambda a, b: a >= b, "==": lambda a, b: a == b, "!=": lambda a, b: a != b,
@@ -139,23 +173,34 @@ class Espera:
         if not ok:
             self.agente._falhar(it, motivo)
 
+    ao_cancelar = None        # o corpo pode registrar como interromper a ação (desistir / enquanto)
+
     def cancelar(self) -> None:
+        if self.ativa and self.ao_cancelar is not None:
+            self.ativa = False
+            self.ao_cancelar()
         self.ativa = False
 
 
 class Quadro:
     """Um plano em andamento dentro da intenção. ``objetivos``: os objetivos que este quadro
     representa (o dele e os das chamadas de cauda que o trouxeram até aqui)."""
-    __slots__ = ("acoes", "i", "s", "objetivos")
+    __slots__ = ("acoes", "i", "s", "objetivos", "manut")
 
-    def __init__(self, acoes, s, objetivos):
+    def __init__(self, acoes, s, objetivos, manut=()):
         self.acoes, self.i, self.s, self.objetivos = acoes, 0, s, objetivos
+        self.manut = manut          # condição "enquanto" do plano: se deixar de valer, ele é largado
 
 
 class Intencao:
+    _contador = 0
+
     def __init__(self):
         self.quadros: list[Quadro] = []
         self.espera: Espera | None = None
+        self.gatilho = None            # (op, nome, args) do evento que criou a intenção
+        Intencao._contador += 1
+        self.id = Intencao._contador   # ordem de criação (desistir só larga intenções mais antigas)
 
     def objetivo_atual(self):
         for q in reversed(self.quadros):
@@ -178,10 +223,14 @@ class Agente:
         self.sprite = None            # preenchido pela ponte com a engine (versão antiga)
         self.corpo = None             # ComportamentoAgente que liga o agente a um GameObject
         self.vivo = True
-        self.log: deque = deque(maxlen=8)
+        self.log: deque = deque(maxlen=12)
         self.intencoes: list[Intencao] = []      # só no modo com intenções
         self.intencao_atual: Intencao | None = None
         self.origens: dict[tuple, str] = {}     # crença → agente que a contou (contar)
+        self._fontes_removidas: dict[tuple, str] = {}   # para casar -b[fonte(F)] depois de remover
+        self.regras: dict[tuple, list] = {}
+        for r in decl.regras:
+            self.regras.setdefault((r.cabeca.nome, r.cabeca.aridade), []).append(r)
         self.planos = sistema._planos_por_modelo.get(decl.nome)
         if self.planos is None:   # índice evento → planos, compartilhado entre instâncias
             self.planos = {}
@@ -199,11 +248,16 @@ class Agente:
         self.fila.append(("+", c))
         return True
 
-    def remover(self, nome: str, args: tuple = ()) -> bool:
+    def remover(self, nome: str, args: tuple = (), fonte: str | None = None) -> bool:
+        """Tira a crença. ``fonte``: quem fez o agente deixar de acreditar (no evento -b[fonte(F)]):
+        ele mesmo (eu), outro agente (desmentir) ou o jogo (percepcao)."""
         c = (nome, tuple(args))
         if c not in self.crencas:
             return False
         self.crencas.discard(c)
+        if len(self._fontes_removidas) > 400:
+            self._fontes_removidas.clear()
+        self._fontes_removidas[c] = fonte or ("percepcao" if nome in self.sistema.nomes_percepcoes else "eu")
         self.origens.pop(c, None)
         self.fila.append(("-", c))
         return True
@@ -219,10 +273,13 @@ class Agente:
         destino = avaliar(acao.destino, s)
         nome_dest = destino.nome if isinstance(destino, Simbolo) else str(destino)
         lit = acao.literal
-        vals = tuple(avaliar(a, s) for a in lit.args)
+        vals = tuple(_mostrar(a, s) for a in lit.args) if acao.ato == "consultar" else \
+            tuple(avaliar(a, s) for a in lit.args)
         alvos = ([a for a in self.sistema.todos() if a is not self and a.vivo] if nome_dest == "todos"
                  else [a for a in [self.sistema.encontrar(nome_dest)] if a is not None])
         texto_lit = formatar_crenca((lit.nome, vals))
+        if not alvos and nome_dest == "todos":
+            return True                       # sozinho na loja: não há a quem contar
         if not alvos:
             self.sistema.registrar(self, f"{acao.ato}: o agente '{nome_dest}' não existe", tipo="erro")
             return False
@@ -233,8 +290,12 @@ class Agente:
                 alvo.origens[(lit.nome, vals)] = self.nome
                 verbo = "contou"
             elif acao.ato == "desmentir":
-                alvo.remover(lit.nome, vals)
+                alvo.remover(lit.nome, vals, fonte=self.nome)
                 verbo = "desmentiu"
+            elif acao.ato == "consultar":
+                verbo = "consultou"
+                self._responder(alvo, lit, s)
+                continue
             else:
                 alvo.objetivo(lit.nome, vals)
                 verbo = "pediu"
@@ -243,6 +304,48 @@ class Agente:
                                tipo="mensagem")
         return True
 
+    def _responder(self, alvo, lit: A.Literal, s: dict) -> None:
+        """consultar: o alvo procura nas crenças (e regras) DELE tudo o que casa com a pergunta e conta
+        cada resposta a quem perguntou. Sem resposta, nada chega (como o askAll do Jason)."""
+        ligadas = {v.nome: s[v.nome] for v in _variaveis(lit) if v.nome in s}
+        respostas = []
+        for s2 in alvo._satisfaz([A.CondLiteral(lit)], ligadas):
+            vals = tuple(avaliar(a, s2) for a in lit.args)
+            if vals not in respostas:
+                respostas.append(vals)
+            if len(respostas) >= 20:
+                break
+        pergunta = formatar_crenca((lit.nome, tuple(_mostrar(a, ligadas) for a in lit.args)))
+        if not respostas:
+            alvo.log.append(f"{self.nome} consultou {pergunta}: não sei")
+            self.log.append(f"{alvo.nome} não sabe")
+            return
+        for vals in respostas:
+            c = (lit.nome, vals)
+            self.adicionar(*c)
+            self.origens[c] = alvo.nome
+            self.log.append(f"{alvo.nome} respondeu: {formatar_crenca(c)}")
+        alvo.log.append(f"respondeu a {self.nome}: {len(respostas)} resposta(s)")
+
+    def fonte(self, c) -> str:
+        """De onde veio a crença: o agente que contou, a percepção (o jogo) ou ele mesmo."""
+        if c in self.origens:
+            return self.origens[c]
+        return "percepcao" if c[0] in self.sistema.nomes_percepcoes else "eu"
+
+    def deducoes(self, maximo: int = 30) -> list[tuple]:
+        """Tudo o que as regras deduzem agora (para o painel Mentes)."""
+        saida = []
+        for (nome, ar), regras in self.regras.items():
+            lit = A.Literal(nome, [A.Variavel(f"_D{k}") for k in range(ar)])
+            for s2 in self._por_regras(lit, {}, 0):
+                c = (nome, tuple(s2[f"_D{k}"] for k in range(ar)))
+                if c not in saida:
+                    saida.append(c)
+                if len(saida) >= maximo:
+                    return saida
+        return saida
+
     def acredita(self, nome: str, *args) -> bool:
         return (nome, tuple(args)) in self.crencas
 
@@ -250,13 +353,13 @@ class Agente:
         return [c for c in self.crencas if c[0] == nome and len(c[1]) == aridade]
 
     # --- consulta do contexto (gera todas as substituições que satisfazem) --
-    def _satisfaz(self, conds: list, subst: dict):
+    def _satisfaz(self, conds: list, subst: dict, prof: int = 0):
         if not conds:
             yield subst
             return
         c, resto = conds[0], conds[1:]
         if isinstance(c, A.Verdadeiro):
-            yield from self._satisfaz(resto, subst)
+            yield from self._satisfaz(resto, subst, prof)
         elif isinstance(c, A.Comparacao):
             a, b = avaliar(c.esq, subst), avaliar(c.dir, subst)
             try:
@@ -264,18 +367,66 @@ class Agente:
             except TypeError:
                 ok = False
             if ok:
-                yield from self._satisfaz(resto, subst)
+                yield from self._satisfaz(resto, subst, prof)
         elif isinstance(c, A.CondLiteral):
-            lit = c.literal
-            if c.negado:   # negação por falha
-                if not any(unificar(lit.args, args, subst) is not None
-                           for args in (x[1] for x in self.crencas_com(lit.nome, lit.aridade))):
-                    yield from self._satisfaz(resto, subst)
+            if c.negado:   # negação por falha (vale também para o que as regras deduzem)
+                if next(self._casar(c, subst, prof), None) is None:
+                    yield from self._satisfaz(resto, subst, prof)
             else:
-                for _, args in sorted(self.crencas_com(lit.nome, lit.aridade), key=str):
-                    s2 = unificar(lit.args, args, subst)
-                    if s2 is not None:
-                        yield from self._satisfaz(resto, s2)
+                for s2 in self._casar(c, subst, prof):
+                    yield from self._satisfaz(resto, s2, prof)
+
+    def _casar(self, c: A.CondLiteral, subst: dict, prof: int):
+        """Fatos da base de crenças e, depois, o que as regras deduzem. [fonte(F)] confere a origem."""
+        lit = c.literal
+        for crenca in sorted(self.crencas_com(lit.nome, lit.aridade), key=str):
+            s2 = unificar(lit.args, crenca[1], subst)
+            if s2 is not None and c.fonte is not None:
+                s2 = unificar([c.fonte], (Simbolo(self.fonte(crenca)),), s2)
+            if s2 is not None:
+                yield s2
+        if (lit.nome, lit.aridade) in self.regras:
+            if c.fonte is not None:
+                f = c.fonte
+                if isinstance(f, A.Atomo) and f.nome != "eu":
+                    return
+                subst = unificar([f], (Simbolo("eu"),), subst) if isinstance(f, A.Variavel) else subst
+                if subst is None:
+                    return
+            yield from self._por_regras(lit, subst, prof)
+
+    def _por_regras(self, lit: A.Literal, subst: dict, prof: int):
+        """Encadeamento para trás: lit vale se o corpo de alguma regra lit :- corpo vale."""
+        if prof > 12:
+            return
+        conhecidos = []
+        for a in lit.args:
+            try:
+                conhecidos.append(avaliar(a, subst))
+            except ErroExecucao:
+                conhecidos.append(_LIVRE)
+        for regra in self.regras.get((lit.nome, lit.aridade), []):
+            s0 = {}
+            for h, v in zip(regra.cabeca.args, conhecidos):      # valores já sabidos ligam a cabeça
+                if v is not _LIVRE and isinstance(h, A.Variavel) and h.nome != "_":
+                    if s0.get(h.nome, v) != v:
+                        s0 = None
+                        break
+                    s0[h.nome] = v
+            if s0 is None:
+                continue
+            vistos = set()
+            for s_corpo in self._satisfaz(regra.corpo, s0, prof + 1):
+                try:
+                    vals = tuple(avaliar(h, s_corpo) for h in regra.cabeca.args)
+                except ErroExecucao:
+                    continue
+                if vals in vistos:
+                    continue
+                vistos.add(vals)
+                s2 = unificar(lit.args, vals, subst)
+                if s2 is not None:
+                    yield s2
 
     # --- um passo do ciclo de raciocínio ------------------------------------
     def _escolher(self, op: str, nome: str, args: tuple):
@@ -284,10 +435,20 @@ class Agente:
             s = unificar(plano.evento.literal.args, args, {})
             if s is None:
                 continue
+            if plano.evento.fonte is not None:
+                c = (nome, tuple(args))
+                fonte = self._fontes_removidas.get(c, "eu") if op == "-" else self.fonte(c)
+                s = unificar([plano.evento.fonte], (Simbolo(fonte),), s)
+                if s is None:
+                    continue
             s_ctx = next(self._satisfaz(plano.contexto, s), None)
             if s_ctx is not None:
                 return plano, s_ctx
         return None, None
+
+    def _escolher_quadro(self, op, nome, args, objetivos):
+        plano, s = self._escolher(op, nome, args)
+        return plano, (Quadro(plano.acoes, s, objetivos, plano.manutencao) if plano is not None else None)
 
     def passo(self) -> bool:
         """Processa UM evento da fila. Devolve False se a fila estava vazia."""
@@ -297,14 +458,8 @@ class Agente:
             return self._passo_intencoes()
         op, (nome, args) = self.fila.popleft()
         self.sistema.stats["eventos"] += 1
-        relevantes = self.planos.get((op, nome, len(args)), [])
-        for plano in relevantes:
-            s = unificar(plano.evento.literal.args, args, {})
-            if s is None:
-                continue
-            s_ctx = next(self._satisfaz(plano.contexto, s), None)
-            if s_ctx is None:
-                continue
+        plano, s_ctx = self._escolher(op, nome, args)
+        if plano is not None:
             self.sistema.registrar(self, f"{op}{formatar_crenca((nome, args))} -> plano linha {plano.pos.linha}")
             try:
                 self._executar(plano, s_ctx)
@@ -332,6 +487,8 @@ class Agente:
                 continue
             if isinstance(acao, A.AcaoComunicacao):
                 self._comunicar(acao, s)
+            elif isinstance(acao, A.AcaoDesistir):
+                self.sistema.registrar(self, "desistir só funciona no modo com intenções")
             elif isinstance(acao, A.AcaoCrenca):
                 self._mudar_crenca(acao, s)
             else:
@@ -348,12 +505,13 @@ class Agente:
         vals = tuple(avaliar(a, s) for a in lit.args)
         if acao.op == "+":
             self.adicionar(lit.nome, vals)
+            self.origens.pop((lit.nome, vals), None)      # agora é ele mesmo que afirma
         elif acao.op == "-":
-            self.remover(lit.nome, vals)
+            self.remover(lit.nome, vals, fonte="eu")
         else:  # -+ : substitui todas as crenças com mesmo nome/aridade
             for _, antigos in self.crencas_com(lit.nome, lit.aridade):
                 if antigos != vals:
-                    self.remover(lit.nome, antigos)
+                    self.remover(lit.nome, antigos, fonte="eu")
             self.adicionar(lit.nome, vals)
 
     # --- modo com intenções ----------------------------------------------------
@@ -375,7 +533,9 @@ class Agente:
             return True
         self.sistema.registrar(self, f"{op}{formatar_crenca((nome, args))} -> plano linha {plano.pos.linha}")
         it = Intencao()
-        it.quadros.append(Quadro(plano.acoes, s, [(op, nome, args)] if op in ("+!", "-!") else []))
+        it.gatilho = (op, nome, args)
+        it.quadros.append(Quadro(plano.acoes, s, [(op, nome, args)] if op in ("+!", "-!") else [],
+                                 plano.manutencao))
         self.intencoes.append(it)
         return True
 
@@ -395,8 +555,112 @@ class Agente:
         self.intencoes.clear()
         self.fila.clear()
 
+    @staticmethod
+    def _acao_mental(acao) -> bool:
+        """Ações que só mexem na mente (mudar crenças, mandar mensagens, imprimir): não usam o corpo,
+        então não precisam esperar a vez. Um subobjetivo (!g) espera: o plano dele é escolhido com as
+        crenças da hora em que ele vai mesmo rodar."""
+        return (isinstance(acao, (A.AcaoCrenca, A.AcaoComunicacao, A.AcaoDesistir))
+                or (isinstance(acao, A.AcaoExterna) and acao.nome == "imprimir"))
+
     def avancar_intencoes(self, limite: int = 64) -> int:
-        """Roda a intenção da vez até ela esperar uma ação, acabar ou passar do limite de ações."""
+        """A intenção da vez (a primeira) roda até esperar uma ação do corpo, acabar ou passar do limite.
+        As outras também avançam, mas só enquanto PENSAM: param na primeira ação que usa o corpo e
+        esperam a vez. Assim um recado (+crença de outro agente) é tratado na hora, mesmo com o
+        agente no meio de outra tarefa (como as intenções intercaladas do Jason)."""
+        self._checar_manutencao()
+        n = self._avancar_da_vez(limite)
+        for it in list(self.intencoes[1:]):
+            while n < limite and it.espera is None and it in self.intencoes:
+                if not it.quadros:
+                    self.intencoes.remove(it)
+                    break
+                q = it.quadros[-1]
+                if q.i >= len(q.acoes):
+                    it.quadros.pop()
+                    continue
+                acao = q.acoes[q.i]
+                if not self._acao_mental(acao):
+                    break
+                q.i += 1
+                n += 1
+                self.intencao_atual = it
+                try:
+                    self._acao_na_intencao(it, q, acao)
+                except ErroExecucao as e:
+                    self.sistema.registrar(self, f"ERRO (linha {acao.pos.linha if acao.pos else '?'}): {e}",
+                                           tipo="erro")
+                    self._falhar(it, "erro")
+                finally:
+                    self.intencao_atual = None
+        if self.intencoes and self.intencoes[0].espera is None and n < limite:
+            n += self._avancar_da_vez(limite - n)      # a da vez acabou: a próxima já começa
+        return n
+
+    def _checar_manutencao(self) -> None:
+        """Condição "enquanto" de cada plano em andamento: se deixou de valer, o agente RECONSIDERA:
+        larga esse plano (e o que ele chamou) e trata como falha do objetivo (-!g)."""
+        for it in list(self.intencoes):
+            for k, q in enumerate(it.quadros):
+                if not q.manut:
+                    continue
+                if it.espera is None and all(q2.i >= len(q2.acoes) for q2 in it.quadros[k:]):
+                    continue                  # o plano já fez tudo: não há o que reconsiderar
+                if next(self._satisfaz(list(q.manut), dict(q.s)), None) is not None:
+                    continue
+                cond = " & ".join(map(str, q.manut))
+                self._cancelar_espera(it)
+                del it.quadros[k + 1:]
+                q.i = len(q.acoes)
+                self.intencao_atual = it
+                try:
+                    self._falhar(it, f"enquanto {cond} deixou de valer")
+                finally:
+                    self.intencao_atual = None
+                break
+
+    def _cancelar_espera(self, it) -> None:
+        if it.espera is not None:
+            it.espera.cancelar()
+            it.espera = None
+
+    def _desistir(self, acao: A.AcaoDesistir, s: dict) -> None:
+        """desistir(g): larga toda intenção que está tentando alcançar g."""
+        lit = acao.literal
+        ligadas = {v.nome: s[v.nome] for v in _variaveis(lit) if v.nome in s}
+        largadas = 0
+        atual = self.intencao_atual
+        for it in list(self.intencoes):
+            if atual is not None and it is not atual and it.id > atual.id:
+                continue                      # intenção que nasceu depois do desistir: fica
+            if any(op == "+!" and nome == lit.nome and unificar(lit.args, args, ligadas) is not None
+                   for q in it.quadros for op, nome, args in q.objetivos) or self._vai_tentar(it, lit, ligadas):
+                self._cancelar_espera(it)
+                it.quadros.clear()
+                if it in self.intencoes and it is not self.intencao_atual:
+                    self.intencoes.remove(it)
+                largadas += 1
+        texto = formatar_crenca((lit.nome, tuple(_mostrar(a, ligadas) for a in lit.args)))
+        self.sistema.registrar(self, f"desistiu de !{texto}" + ("" if largadas else " (não estava tentando)"))
+
+    @staticmethod
+    def _vai_tentar(it, lit, ligadas) -> bool:
+        """A próxima ação da intenção é !g (o objetivo ainda vai começar)?"""
+        if not it.quadros:
+            return False
+        q = it.quadros[-1]
+        if q.i >= len(q.acoes) or not isinstance(q.acoes[q.i], A.AcaoObjetivo):
+            return False
+        prox = q.acoes[q.i].literal
+        if prox.nome != lit.nome or len(prox.args) != len(lit.args):
+            return False
+        try:
+            vals = tuple(avaliar(a, q.s) for a in prox.args)
+        except ErroExecucao:
+            return False
+        return unificar(lit.args, vals, ligadas) is not None
+
+    def _avancar_da_vez(self, limite: int) -> int:
         n = 0
         while self.intencoes and n < limite:
             it = self.intencoes[0]
@@ -437,6 +701,7 @@ class Agente:
                 objetivos = objetivos[:nomes.index(nome)]
             objetivos = objetivos + [("+!", nome, vals)]
             plano, s = self._escolher("+!", nome, vals)
+            manut = plano.manutencao if plano is not None else ()
             if plano is None:
                 self.sistema.registrar(self, f"nenhum plano aplicável para +!{formatar_crenca((nome, vals))}",
                                        tipo="erro")
@@ -444,7 +709,9 @@ class Agente:
                 self._falhar(it, "sem_plano")
                 return
             self.sistema.registrar(self, f"+!{formatar_crenca((nome, vals))} -> plano linha {plano.pos.linha}")
-            it.quadros.append(Quadro(plano.acoes, s, objetivos))
+            it.quadros.append(Quadro(plano.acoes, s, objetivos, manut))
+        elif isinstance(acao, A.AcaoDesistir):
+            self._desistir(acao, q.s)
         elif isinstance(acao, A.AcaoComunicacao):
             if not self._comunicar(acao, q.s):
                 self._falhar(it, "destino")
@@ -476,7 +743,8 @@ class Agente:
                 self.sistema.registrar(self, f"-!{formatar_crenca((nome, args))}"
                                              f"{f' ({motivo})' if motivo else ''} -> plano linha {plano.pos.linha}")
                 del it.quadros[k:]
-                it.quadros.append(Quadro(plano.acoes, s, q.objetivos[:e] + [("-!", nome, args)]))
+                it.quadros.append(Quadro(plano.acoes, s, q.objetivos[:e] + [("-!", nome, args)],
+                                         plano.manutencao))
                 return True
         alvo = it.objetivo_atual()
         onde = f" em !{formatar_crenca((alvo[1], alvo[2]))}" if alvo else ""
@@ -517,6 +785,7 @@ class SistemaAgentes:
         self.stats = {"eventos": 0, "planos": 0, "acoes": 0, "mensagens": 0}
         self.log: deque = deque(maxlen=200)
         self.ao_registrar = None
+        self.nomes_percepcoes = {k[0] for k in dict(percepcoes or {})}
 
         prog, erros = analisar(fonte)
         if erros:

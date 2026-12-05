@@ -1,10 +1,9 @@
-// Fase 10: O zelador (janela robo1)
-feitos(0).
-+!produzir <- perguntar_pedido; !montar; !cobrir; entregar; !produzir.
--!produzir <- jogar_fora; !produzir.
-+!montar : feitos(N) & N >= 3 <- pedir(robo2, limpar_maquina); -+feitos(0); !montar.
-+!montar : pedido_sabor(S) & feitos(N) <- pegar_casquinha; adicionar_sorvete(S);
-    -+feitos(N + 1).
--!montar <- jogar_fora; !montar.
-+!cobrir : pedido_cobertura(C) <- adicionar_cobertura(C).
-+!cobrir : nao pedido_cobertura(_) <- verdadeiro.
+// Fase 10: O cliente mudou de ideia (janela robo1)
++!atender : pronto(N) <- -pronto(N); pegar(bancada3); entregar_para(N); !atender.
++!atender : anotou(N, S, K, T) & contei(N, S2, K2, T2) & nao contei(N, S, K, T)
+    <- -contei(N, S2, K2, T2); +contei(N, S, K, T);
+       desmentir(robo2, pedido(N, S2, K2, T2)); contar(robo2, pedido(N, S, K, T)); !atender.
++!atender : esperando(N) & nao anotou(N, _S, _K, _T) <- perguntar(N); !passar(N); !atender.
++!atender <- esperar(0.3); !atender.
+-!atender <- jogar_fora; !atender.
++!passar(N) : anotou(N, S, K, T) <- +contei(N, S, K, T); contar(robo2, pedido(N, S, K, T)).

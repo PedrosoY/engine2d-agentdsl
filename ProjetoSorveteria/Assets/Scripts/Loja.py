@@ -10,14 +10,14 @@ from pathlib import Path
 
 from engine2d import Componente
 from engine2d.projeto import acao_dsl
-from Cardapio import atomo, confere, descrever_pedido, texto
+from Cardapio import atomo, confere, descrever_pedido, texto, valor_base
 from Cliente import PORTA
 from Fases import FASES, PRECOS_ROBO
 
 SALVAR = Path("Saves/progresso.json")
 PREFAB_ROBO = "Assets/Prefabs/robo.prefab"
 PREFAB_CLIENTE = "Assets/Prefabs/cliente.prefab"
-FILA_X, FILA_Y, FILA_PASSO = 385.0, 600.0, 58.0
+FILA_X, FILA_Y, FILA_PASSO = 385.0, 600.0, 64.0
 MAX_ROBOS = 6
 
 
@@ -54,7 +54,8 @@ class Loja(Componente):
     def _zerar(self):
         self.tempo = 0.0
         self.vendas = self.erros = self.desistencias = self.falhas = 0
-        self.senha = 0
+        self.repetidas = self.jogados = self.mudancas = 0
+        self.numero = 0
         self.dinheiro = 0
         self.estrelas = 0
         self.proximo_cliente = 1.0
@@ -126,6 +127,7 @@ class Loja(Componente):
         for nome, est in self.cena.servicos.get("estacoes", {}).items():
             est.gameobject.ativo = nome in self.fase["estacoes"]
             est.reiniciar()
+            est.encher(self.fase["calda_doses"])
         if self.srv is not None:
             self.srv.ao_registrar = self._log_dsl
         for k in range(self.fase["robos"]):
@@ -187,6 +189,12 @@ class Loja(Componente):
         maquina = self.estacao("maquina")
         if maquina is not None:
             maquina.usos, maquina.entupida = 0, False
+        caldas = self.estacao("caldas")
+        if caldas is not None:
+            caldas.encher(self.fase["calda_doses"])
+        for b in ("bancada1", "bancada2", "bancada3"):
+            if self.estacao(b) is not None:
+                self.estacao(b).item = None
         for r in self.robos():
             r.reiniciar()
             self.ligar(r)
@@ -245,37 +253,44 @@ class Loja(Componente):
     # --- clientes -------------------------------------------------------------------------------------
     def _novo_cliente(self):
         f = self.fase
-        pedido = {"sabor": random.choice(f["sabores"]),
-                  "cobertura": random.choice(f["coberturas"])
-                  if f["coberturas"] and random.random() < f["chance_cobertura"] else None}
+
+        def escolher(opcoes, chance):
+            return random.choice(opcoes) if opcoes and random.random() < chance else None
+        pedido = {"sabor": random.choice(f["sabores"]), "calda": escolher(f["caldas"], f["chance_calda"]),
+                  "cobertura": escolher(f["coberturas"], f["chance_cobertura"])}
         go = self.cena.instanciar(PREFAB_CLIENTE, *PORTA)
         cli = go.obter("Cliente")
-        cli.pedido, cli.paciencia, cli.total = pedido, f["paciencia"], f["paciencia"]
+        self.numero += 1
+        cli.numero = self.numero
+        pac = f["paciencia"]
+        pac = random.uniform(*pac) if isinstance(pac, (tuple, list)) else pac   # (mín, máx): uns têm pressa
+        cli.pedido, cli.paciencia, cli.total = pedido, pac, pac
         self.clientes.append(cli)
 
-    def anotar(self, robo):
-        for cli in self.clientes:
-            if cli.estado == "esperando" and cli.anotado_por is None:
-                cli.anotado_por = robo.gameobject.nome
-                return cli
-        return None
+    def cliente_numero(self, n):
+        return next((c for c in self.clientes if c.numero == n and c.na_loja), None)
 
-    def nova_senha(self):
-        self.senha += 1
-        return self.senha
-
-    def cliente_com_senha(self, n):
-        return next((c for c in self.clientes if c.senha == n and c.na_loja), None)
-
-    def fila_sem_pedido(self):
-        return sum(1 for c in self.clientes if c.anotado_por is None)
+    def perguntar(self, robo, cli):
+        """O robô perguntou o pedido. Perguntar DE NOVO irrita o cliente: ele paga menos e perde paciência."""
+        cli.perguntas.append(robo.nome)
+        if len(cli.perguntas) == 1 and random.random() < self.fase["muda_ideia"]:
+            cli.mudar_em = random.uniform(1.5, 5.0)       # vai mudar de ideia daqui a pouco
+        if len(cli.perguntas) > 1:
+            self.repetidas += 1
+            cli.paciencia -= 12
+            self.flutuar(cli.transform.x, cli.transform.y + 70, "já falei!", (255, 170, 90))
+            self.registrar(f"{robo.nome} perguntou de novo ao cliente #{cli.numero} (já tinha falado para "
+                           f"{cli.perguntas[0]}): vai pagar menos", "erro")
 
     def entregar(self, robo, item, cli):
         """O robô entregou ``item`` ao cliente. Devolve True se era o pedido certo."""
         self.clientes.remove(cli)
         x, y = cli.transform.x, cli.transform.y
         if confere(item, cli.pedido):
-            valor = 8 + (4 if cli.pedido["cobertura"] else 0) + int(3 * max(0.0, cli.paciencia) / cli.total)
+            valor = valor_base(cli.pedido) + int(3 * max(0.0, cli.paciencia) / cli.total)
+            repetidas = len(cli.perguntas) - 1
+            if repetidas > 0:
+                valor = max(1, valor >> repetidas)      # metade a cada pergunta repetida
             self.dinheiro += valor
             self.vendas += 1
             cli.sair("feliz")
@@ -295,7 +310,7 @@ class Loja(Componente):
         self.registrar(f"{robo.gameobject.nome}: falhou ({motivo})", "falha")
 
     def entupiu(self):
-        if self.fase["maquina_entope"] and self.estado == "jogando":
+        if self.fase["entupir_zera"] and self.estado == "jogando":
             if self.vendas:
                 self.aviso = (f"A máquina entupiu! As {self.vendas} vendas voltaram a zero.", 4.0)
             self.vendas = 0
@@ -320,6 +335,7 @@ class Loja(Componente):
             return False
         self.dinheiro -= self.preco_robo()
         go = self.criar_robo(f"robo{n + 1}")
+        go.obter("Robo").ligar_depois = True          # começa pelo objetivo principal assim que nascer
         self.registrar(f"o gerente comprou o {go.nome}", "venda")
         self.flutuar(go.transform.x, go.transform.y + 40, "robô novo!", (150, 220, 255))
         return True
@@ -350,6 +366,12 @@ class Loja(Componente):
                 self._novo_cliente()
             fator = len(self.robos()) if "robos" in f["objetivo"] else 1
             self.proximo_cliente = random.uniform(*f["chegada"]) / max(1, fator)
+        for cli in self.clientes:
+            if cli.mudar_em is not None and cli.estado == "esperando":
+                cli.mudar_em -= dt
+                if cli.mudar_em <= 0:
+                    cli.mudar_em = None
+                    self._mudar_ideia(cli)
         for k, cli in enumerate(list(self.clientes)):
             if cli.estado == "esperando" and cli.paciencia <= 0:
                 self.clientes.remove(cli)
@@ -361,10 +383,23 @@ class Loja(Componente):
         self._percepcoes_gerente()
         self._conferir_objetivo()
 
+    def _mudar_ideia(self, cli):
+        """O cliente troca o sabor. Só quem perguntou percebe (anotou / pedido_sabor mudam sozinhos)."""
+        outros = [s for s in self.fase["sabores"] if s != cli.pedido["sabor"]]
+        if not outros:
+            return
+        cli.pedido = dict(cli.pedido, sabor=random.choice(outros))
+        cli.mudou = 1.6
+        self.mudancas += 1
+        self.flutuar(cli.transform.x, cli.transform.y + 70, f"mudei: {cli.pedido['sabor']}!", (150, 200, 255))
+        self.registrar(f"o cliente #{cli.numero} mudou de ideia: agora quer {cli.pedido['sabor']}", "info")
+
     def _conferir_objetivo(self):
         o = self.fase["objetivo"]
         if "robos" in o:
             venceu = len(self.robos()) >= o["robos"] and self.dinheiro >= o["dinheiro"]
+        elif "dinheiro" in o:
+            venceu = self.dinheiro >= o["dinheiro"]
         else:
             venceu = self.vendas >= o["vendas"]
         if venceu:
@@ -389,6 +424,8 @@ class Loja(Componente):
             n = len(self.robos())
             fr = (min(1.0, n / o["robos"]) + min(1.0, max(0, self.dinheiro) / o["dinheiro"])) / 2
             return f"robôs {n}/{o['robos']}   caixa ${self.dinheiro}/{o['dinheiro']}", fr
+        if "dinheiro" in o:
+            return f"caixa ${self.dinheiro}/{o['dinheiro']}", min(1.0, max(0, self.dinheiro) / o["dinheiro"])
         return f"vendas certas {self.vendas}/{o['vendas']}", self.vendas / o["vendas"]
 
 

@@ -1,44 +1,58 @@
 FÁBRICA DE SORVETE: um jogo de programação com a AgentDSL
 
 Você não controla os robôs pelo teclado: escreve o PROGRAMA deles (AgentDSL) no painel da direita e
-aperta Executar. São 12 fases, cada uma com uma lição e uma parte nova da linguagem:
+aperta Executar. Cada robô é um agente BDI: tem CRENÇAS (o que percebe, o que guardou, o que contaram),
+OBJETIVOS (+!g) e INTENÇÕES (os planos em andamento). São 13 fases; cada uma acrescenta UMA ideia:
 
-  1 O primeiro sorvete      sequência de comandos (+!objetivo <- a; b; c.)
-  2 Sem parar               um objetivo que chama a si mesmo (repetir)
-  3 Quando dá errado        falhas e planos -!objetivo
-  4 Cada um pede um sabor   condições e variáveis (pedido_sabor(S))
-  5 Com ou sem cobertura    vários planos, nao, verdadeiro
-  6 Dois robôs              vários agentes com o mesmo programa
-  7 Memória                 crenças próprias, -+crença, comparações
-  8 Linha de produção       contar(robo2, pronto): pôr uma crença na cabeça de outro robô
-  9 Atendente e sorveteiro  comanda com senha: contar(robo2, pedido(N, S, C)), entregar_para(N)
- 10 O zelador               pedir(robo2, limpar_maquina): dar um objetivo a outro robô
- 11 A equipe                destino em variável: o atendente reveza entre dois sorveteiros
- 12 A franquia              o agente gerente compra robôs sozinho
+  1 O primeiro sorvete          plano: +!objetivo <- a; b; c.
+  2 Sem parar                   um objetivo que chama a si mesmo (repetir)
+  3 Quando dá errado            falhas e planos -!objetivo
+  4 Cada um pede um sabor       percepções, condições e variáveis (pedido_sabor(S))
+  5 Calda e cobertura           vários planos para o mesmo objetivo; nada; verdadeiro
+  6 Memória                     crenças próprias, -+crença, comparações
+  7 Dois robôs, uma fila        mentes separadas: contar(todos, ...) e desmentir(todos, ...)
+  8 Linha de produção           cargos; contar(robo2, ...) e o plano +crença que reage
+  9 O cliente foi embora        enquanto: o robô reconsidera e larga o plano quando o mundo muda
+ 10 O cliente mudou de ideia    revisão de crença: desmentir + contar, -crença[fonte(robo1)], desistir
+ 11 Quem está livre?            regras: disponivel(R) :- sorveteiro(R) & nao ocupado(R).
+ 12 A franquia                  consultar(todos, anotado(_N)) e o agente gerente que compra robôs
+ 13 A sorveteria completa       4 robôs (2 atendentes, 2 sorveteiros) usando tudo ao mesmo tempo
 
-Os comandos levam tempo: o robô anda até a estação, espera a vez e trabalha. Enquanto isso o plano
-fica parado (modo com intenções da AgentDSL, como no Jason). Se um comando falha, o objetivo falha e o
-robô procura um plano -!objetivo; depois dele, continua de onde estava.
+O SORVETE tem quatro etapas, nesta ordem: casquinha (pode quebrar), sorvete (a máquina entope),
+calda (acaba e precisa repor) e cobertura (pode escorregar). Cada cliente pega um número (#3) e o
+robô percebe esperando(3). Se dois robôs perguntam o pedido ao MESMO cliente, ele diz "já falei!",
+fica menos paciente e paga a metade. Às vezes o cliente muda o sabor; clientes com pressa vão embora.
 
-Os robôs conversam mexendo na mente uns dos outros (como os atos de fala do Jason):
-  contar(robo2, pronto)      robo2 passa a acreditar em pronto (evento +pronto nele)
-  desmentir(robo2, pronto)   robo2 deixa de acreditar (evento -pronto)
-  pedir(robo2, limpar)       robo2 ganha o objetivo limpar (evento +!limpar)
+Os comandos levam tempo: o robô anda até a estação, espera a vez e trabalha. Enquanto isso a intenção
+fica parada; as outras intenções continuam PENSANDO (mudar crenças, mandar recados), como as intenções
+intercaladas do Jason. Se um comando falha, o objetivo falha e o robô procura um plano -!objetivo.
 
-MENTES (F2 ou o botão "Mentes F2"): mostra o que cada robô percebe, no que acredita (e quem contou),
-os eventos na fila e a intenção em andamento, com a ação atual e as variáveis. Clique num robô para
-escolher qual ver.
+Construções de BDI da AgentDSL:
+  contar(robo2, b)            robo2 passa a acreditar em b (evento +b nele, com fonte robo1)
+  desmentir(robo2, b)         robo2 deixa de acreditar (evento -b, com fonte robo1)
+  pedir(robo2, g)             robo2 ganha o objetivo g (evento +!g)
+  consultar(robo2, b(X))      pergunta: robo2 responde cada b(...) em que acredita
+  b(R) :- c(R) & nao d(R).    regra: b vale sempre que as condições valem (deduzida, sem evento)
+  b[fonte(F)]                 de onde veio a crença: eu, percepcao ou o agente que contou
+  +!g enquanto c <- ...       condição de manutenção: se c deixa de valer, o plano é largado
+  desistir(g)                 larga as intenções que estão tentando alcançar g
+
+MENTES (F2 ou o botão "Mentes F2"): uma janela que se arrasta pelo título, muda de tamanho pelo canto
+e rola com a roda do mouse. Para cada robô mostra o que ele VÊ, o que SABE, o que DEDUZ (regras), o
+que CONTARAM (e quem), o que está FAZENDO (cada intenção, a ação de agora e as próximas) e os últimos
+pensamentos. A aba Todos resume os robôs. Clique num robô no mundo para escolher qual ver.
 
 Teclas: Ctrl+Enter executa · Esc abre o mapa de fases · x1/x2/x4 mudam a velocidade · F2 mentes
 Editor: autocompletar (Tab/Enter), Ctrl+Z/Y, Ctrl+C/X/V, Ctrl+/ comenta, Alt+setas movem a linha.
 Progresso em Saves/progresso.json (apague para recomeçar).
 
-Modo demonstração (o jogo se joga sozinho, da fase 1 à franquia):
+Modo demonstração (o jogo se joga sozinho, da fase 1 à última):
     python demo_sorveteria.py            (Espaço pausa, + e - mudam a velocidade)
 
 Onde está cada coisa:
-- Assets/Scripts/Fases.py      -> as 12 fases: lição, cardápio, objetivo e solução
-- Assets/Scripts/Robo.py       -> comandos dos robôs (andar, esperar a vez, falhar)
+- Assets/Scripts/Fases.py      -> as 13 fases: lição, cardápio, cargos, objetivo e solução
+- Assets/Scripts/Cardapio.py   -> sabores, caldas, coberturas, preços e percepções
+- Assets/Scripts/Robo.py       -> comandos dos robôs (andar, esperar a vez, falhar, desistir)
 - Assets/Scripts/Loja.py       -> clientes, caixa, objetivo, janelas -> programa da DSL, gerente
 - Assets/Scripts/Interface.py  -> painel de código, lição, mapa de fases, vitória
 - Assets/Scripts/EditorCodigo.py -> editor de texto com os atalhos do VS Code

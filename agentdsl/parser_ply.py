@@ -13,11 +13,12 @@ reservadas = {
     "agente": "AGENTE", "modelo": "MODELO", "sprite": "SPRITE", "em": "EM",
     "camada": "CAMADA", "nao": "NAO", "verdadeiro": "VERDADEIRO",
     "contar": "CONTAR", "pedir": "PEDIR", "desmentir": "DESMENTIR",
+    "consultar": "CONSULTAR", "desistir": "DESISTIR", "enquanto": "ENQUANTO",
 }
 
 tokens = [
     "IDENT", "VAR", "NUM", "TEXTO",
-    "SETA", "MENOS_MAIS", "MENOR_IGUAL", "MAIOR_IGUAL", "IGUAL", "DIFERENTE",
+    "SETA", "SE", "ABRE_COL", "FECHA_COL", "MENOS_MAIS", "MENOR_IGUAL", "MAIOR_IGUAL", "IGUAL", "DIFERENTE",
     "ABRE_CHAVE", "FECHA_CHAVE", "ABRE_PAR", "FECHA_PAR", "VIRGULA", "PONTO",
     "PONTO_VIRGULA", "DOIS_PONTOS", "E", "MAIS", "MENOS", "VEZES", "DIVIDIDO", "RESTO",
     "MENOR", "MAIOR", "EXCLAMACAO",
@@ -26,6 +27,9 @@ tokens = [
 # Tokens simples: o PLY ordena as strings pelo tamanho da expressão (maior primeiro),
 # então "<-" e "<=" são testados antes de "<" (princípio do maior lexema).
 t_SETA = r"<-"
+t_SE = r":-"
+t_ABRE_COL = r"\["
+t_FECHA_COL = r"\]"
 t_MENOS_MAIS = r"-\+"
 t_MENOR_IGUAL = r"<="
 t_MAIOR_IGUAL = r">="
@@ -205,7 +209,8 @@ def p_agente(p):
     pai, pai_pos = p[3]
     ag = A.Agente(p[2], p[4], pos=pos, pai=pai, pai_pos=pai_pos, eh_modelo=tipo == "modelo")
     for item in p[6]:
-        (ag.planos if isinstance(item, A.Plano) else ag.crencas).append(item)
+        (ag.planos if isinstance(item, A.Plano) else ag.regras if isinstance(item, A.Regra)
+         else ag.crencas).append(item)
     p[0] = ag
 
 
@@ -271,6 +276,7 @@ def p_itens(p):
 
 def p_item(p):
     """item : crenca
+            | regra
             | plano"""
     p[0] = p[1]
 
@@ -286,10 +292,22 @@ def p_crenca(p):
     p[0] = p[1]
 
 
+def p_regra(p):
+    """regra : literal SE contexto PONTO"""
+    p[0] = A.Regra(p[1], p[3], p[1].pos)
+
+
 def p_plano(p):
-    """plano : sinal objetivo_opc literal contexto_opc SETA corpo PONTO"""
+    """plano : sinal objetivo_opc literal fonte_opc contexto_opc manutencao_opc SETA corpo PONTO"""
     sinal, pos = p[1]
-    p[0] = A.Plano(A.Evento(sinal, p[3], pos, objetivo=p[2]), p[4], p[6], pos=pos)
+    p[0] = A.Plano(A.Evento(sinal, p[3], pos, objetivo=p[2], fonte=p[4]), p[5], p[8], pos=pos,
+                   manutencao=p[6])
+
+
+def p_manutencao_opc(p):
+    """manutencao_opc :
+                      | ENQUANTO contexto"""
+    p[0] = p[2] if len(p) > 1 else []
 
 
 def p_sinal(p):
@@ -322,13 +340,25 @@ def p_condicao_verdadeiro(p):
 
 
 def p_condicao_nao(p):
-    """condicao : NAO literal"""
-    p[0] = A.CondLiteral(p[2], negado=True, pos=pt(p, 1))
+    """condicao : NAO literal fonte_opc"""
+    p[0] = A.CondLiteral(p[2], negado=True, pos=pt(p, 1), fonte=p[3])
 
 
 def p_condicao_literal(p):
-    """condicao : literal"""
-    p[0] = A.CondLiteral(p[1], pos=p[1].pos)
+    """condicao : literal fonte_opc"""
+    p[0] = A.CondLiteral(p[1], pos=p[1].pos, fonte=p[2])
+
+
+def p_fonte_opc(p):
+    """fonte_opc :
+                 | ABRE_COL IDENT ABRE_PAR destino FECHA_PAR FECHA_COL"""
+    if len(p) == 1:
+        p[0] = None
+        return
+    if p[2] != "fonte":
+        _ultimo_lexer[0].erros.append(Diagnostico("sintatico", f"anotação desconhecida '{p[2]}' (só existe "
+                                                  "[fonte(F)])", pt(p, 2)))
+    p[0] = p[4]
 
 
 def p_condicao_comparacao(p):
@@ -384,10 +414,16 @@ def p_acao_comunicacao(p):
     p[0] = A.AcaoComunicacao(ato, p[3], p[5], pos)
 
 
+def p_acao_desistir(p):
+    """acao : DESISTIR ABRE_PAR literal FECHA_PAR"""
+    p[0] = A.AcaoDesistir(p[3], pt(p, 1))
+
+
 def p_ato(p):
     """ato : CONTAR
            | PEDIR
-           | DESMENTIR"""
+           | DESMENTIR
+           | CONSULTAR"""
     p[0] = (p[1], pt(p, 1))
 
 

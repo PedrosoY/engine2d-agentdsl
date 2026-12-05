@@ -388,7 +388,7 @@ def test_navinha_setor_1_ate_o_setor_2(tmp_path):
 @pytest.mark.gpu
 def test_sorveteria_fases_com_as_solucoes(tmp_path):
     """A Fábrica de Sorvete nova: cada fase vence com a solução dela (é o que o demo digita),
-    os erros caem na janela e linha certas e a memória da fase 8 é necessária de verdade."""
+    os erros caem na janela e linha certas e a memória da fase 6 é necessária de verdade."""
     pytest.importorskip("OpenGL")
     import os
     import random
@@ -433,20 +433,20 @@ def test_sorveteria_fases_com_as_solucoes(tmp_path):
         ed = ui.editores["robo1"]
         assert any(s[1] == "pegar_casquinha" for s in ui._sugestoes("peg", ed))
 
-        for i in (0, 2, 4, 6, 7, 8, 9, 10, 11):
+        for i in (0, 2, 4, 6, 7, 8, 9, 10, 11, 12):
             ui.abrir_fase(i)
             ui.mostrar_solucao()
             assert ui.executar(), (i, ui.erros)
             rodar_ate_acabar()
             assert loja.estado == "vitoria", (i, loja.estado, loja.tempo, list(loja.log)[-5:])
             assert loja.estrelas >= 1
-            if i in (7, 8, 9, 10):
+            if i in (7, 8, 9, 10, 12):
                 assert motor.paineis["f2"].srv.sis.stats["mensagens"] > 0, i
         assert len(loja.robos()) >= 4 and loja.progresso.get("zerou")
 
-        # fase 7 sem memória: a máquina entope e as vendas voltam a zero
+        # fase 6 (Memória) com a solução da fase 5, sem memória: a máquina entope e as vendas voltam a zero
         from Fases import FASES
-        ui.abrir_fase(6)
+        ui.abrir_fase(5)
         for alvo, ed in ui.editores.items():
             ed.definir_texto(FASES[4]["solucao"][alvo])
         assert ui.executar()

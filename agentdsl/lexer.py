@@ -9,7 +9,7 @@ Classes de tokens (expressões regulares equivalentes):
     VAR      [A-Z_][a-zA-Z0-9_]*
     NUM      [0-9]+ ("." [0-9]+)?
     TEXTO    '"' ( [^"\\\n] | '\\' . )* '"'
-    símbolos { } ( ) , . ; : & + - * / < > <= >= == != <- -+ !
+    símbolos { } ( ) [ ] , . ; : & + - * / < > <= >= == != <- :- -+ !
     comentários  // até o fim da linha,  /* ... */
 """
 from __future__ import annotations
@@ -30,15 +30,19 @@ PALAVRAS_RESERVADAS = {
     "contar": "CONTAR",
     "pedir": "PEDIR",
     "desmentir": "DESMENTIR",
+    "consultar": "CONSULTAR",      # pergunta o que outro agente acredita (askAll do Jason)
+    # intenções: largar um objetivo e condição de manutenção do plano
+    "desistir": "DESISTIR",
+    "enquanto": "ENQUANTO",
 }
 
 # Símbolos de dois caracteres têm prioridade sobre os de um (maior lexema).
-SIMBOLOS_2 = {"<-": "SETA", "-+": "MENOS_MAIS", "<=": "MENOR_IGUAL", ">=": "MAIOR_IGUAL",
+SIMBOLOS_2 = {"<-": "SETA", ":-": "SE", "-+": "MENOS_MAIS", "<=": "MENOR_IGUAL", ">=": "MAIOR_IGUAL",
               "==": "IGUAL", "!=": "DIFERENTE"}
 SIMBOLOS_1 = {"{": "ABRE_CHAVE", "}": "FECHA_CHAVE", "(": "ABRE_PAR", ")": "FECHA_PAR",
               ",": "VIRGULA", ".": "PONTO", ";": "PONTO_VIRGULA", ":": "DOIS_PONTOS",
               "&": "E", "+": "MAIS", "-": "MENOS", "*": "VEZES", "/": "DIVIDIDO", "%": "RESTO",
-              "<": "MENOR", ">": "MAIOR", "!": "EXCLAMACAO"}
+              "<": "MENOR", ">": "MAIOR", "!": "EXCLAMACAO", "[": "ABRE_COL", "]": "FECHA_COL"}
 
 
 @dataclass(frozen=True)

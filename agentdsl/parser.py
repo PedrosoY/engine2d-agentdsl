@@ -18,7 +18,8 @@ NOMES_TOKENS = {
     "AGENTE": "'agente'", "MODELO": "'modelo'", "SPRITE": "'sprite'", "EM": "'em'", "CAMADA": "'camada'",
     "ABRE_CHAVE": "'{'", "FECHA_CHAVE": "'}'", "ABRE_PAR": "'('", "FECHA_PAR": "')'",
     "VIRGULA": "','", "PONTO": "'.'", "PONTO_VIRGULA": "';'", "DOIS_PONTOS": "':'",
-    "SETA": "'<-'", "CONTAR": "'contar'", "PEDIR": "'pedir'", "DESMENTIR": "'desmentir'", "IDENT": "identificador", "VAR": "variável", "NUM": "número",
+    "SETA": "'<-'", "SE": "':-'", "ABRE_COL": "'['", "FECHA_COL": "']'", "CONSULTAR": "'consultar'",
+    "DESISTIR": "'desistir'", "ENQUANTO": "'enquanto'", "CONTAR": "'contar'", "PEDIR": "'pedir'", "DESMENTIR": "'desmentir'", "IDENT": "identificador", "VAR": "variável", "NUM": "número",
     "TEXTO": "texto", "FIM": "fim do arquivo",
 }
 
@@ -80,7 +81,7 @@ class Parser:
                     self._consumir()
         return prog
 
-    # agente = ("agente" | "modelo") IDENT [":" IDENT] [decl_sprite] "{" { crenca | plano } "}"
+    # agente = ("agente" | "modelo") IDENT [":" IDENT] [decl_sprite] "{" { crenca | regra | plano } "}"
     def agente(self) -> A.Agente:
         if self._ver("MODELO"):
             ini = self._consumir()
@@ -100,7 +101,8 @@ class Parser:
                 if self._ver("MAIS", "MENOS"):
                     ag.planos.append(self.plano())
                 elif self._ver("IDENT"):
-                    ag.crencas.append(self.crenca())
+                    item = self.crenca_ou_regra()
+                    (ag.regras if isinstance(item, A.Regra) else ag.crencas).append(item)
                 else:
                     self._falhar(f"esperava uma crença ou um plano (+evento / -evento), "
                                  f"encontrou {self._descrever(self.atual)}")
@@ -130,21 +132,30 @@ class Parser:
         sinal = -1 if self._ver("MENOS") and self._consumir() else 1
         return sinal * self._esperar("NUM").valor
 
-    # crenca = literal "."
-    def crenca(self) -> A.Literal:
+    # crenca = literal "."        regra = literal ":-" contexto "."
+    def crenca_ou_regra(self):
         lit = self.literal()
+        if self._ver("SE"):
+            self._consumir()
+            r = A.Regra(lit, self.contexto(), lit.pos)
+            self._esperar("PONTO", f"no fim da regra '{lit} :- ...'")
+            return r
         self._esperar("PONTO", f"no fim da crença '{lit}'")
         return lit
 
-    # plano = ("+" | "-") ["!"] literal [":" contexto] "<-" corpo "."
+    # plano = ("+" | "-") ["!"] literal [fonte] [":" contexto] ["enquanto" contexto] "<-" corpo "."
     def plano(self) -> A.Plano:
         sinal = self._consumir()
         objetivo = bool(self._ver("EXCLAMACAO") and self._consumir())
         lit = self.literal()
-        p = A.Plano(A.Evento(sinal.lexema, lit, sinal.pos, objetivo=objetivo), pos=sinal.pos)
+        fonte = None if objetivo else self.fonte_opc()
+        p = A.Plano(A.Evento(sinal.lexema, lit, sinal.pos, objetivo=objetivo, fonte=fonte), pos=sinal.pos)
         if self._ver("DOIS_PONTOS"):
             self._consumir()
             p.contexto = self.contexto()
+        if self._ver("ENQUANTO"):
+            self._consumir()
+            p.manutencao = self.contexto()
         self._esperar("SETA", "entre o evento/contexto e as ações")
         p.acoes = self.corpo()
         self._esperar("PONTO", "no fim do plano")
@@ -158,7 +169,8 @@ class Parser:
             conds.append(self.condicao())
         return conds
 
-    # condicao = "verdadeiro" | "nao" literal | literal | arg relop arg
+    # condicao = "verdadeiro" | "nao" literal [fonte] | literal [fonte] | arg relop arg
+    # fonte    = "[" "fonte" "(" (IDENT | VAR) ")" "]"
     def condicao(self):
         t = self.atual
         if self._ver("VERDADEIRO"):
@@ -166,7 +178,8 @@ class Parser:
             return A.Verdadeiro(t.pos)
         if self._ver("NAO"):
             self._consumir()
-            return A.CondLiteral(self.literal(), negado=True, pos=t.pos)
+            lit = self.literal()
+            return A.CondLiteral(lit, negado=True, pos=t.pos, fonte=self.fonte_opc())
         if self._ver("IDENT"):
             lit = self.literal()
             if self.atual.tipo in OPS_RELACIONAIS:
@@ -174,13 +187,34 @@ class Parser:
                     self._falhar(f"'{lit}' é um literal e não pode ser comparado")
                 op = OPS_RELACIONAIS[self._consumir().tipo]
                 return A.Comparacao(op, A.Atomo(lit.nome, lit.pos), self.arg(), t.pos)
-            return A.CondLiteral(lit, pos=t.pos)
+            return A.CondLiteral(lit, pos=t.pos, fonte=self.fonte_opc())
         esq = self.arg()
         if self.atual.tipo not in OPS_RELACIONAIS:
             self._falhar(f"esperava um operador relacional (<, <=, >, >=, ==, !=), "
                          f"encontrou {self._descrever(self.atual)}")
         op = OPS_RELACIONAIS[self._consumir().tipo]
         return A.Comparacao(op, esq, self.arg(), t.pos)
+
+    def fonte_opc(self):
+        if not self._ver("ABRE_COL"):
+            return None
+        self._consumir()
+        t = self._esperar("IDENT", "(anotação: [fonte(F)])")
+        if t.lexema != "fonte":
+            self.erros.append(Diagnostico("sintatico", f"anotação desconhecida '{t.lexema}' (só existe [fonte(F)])",
+                                          t.pos))
+        self._esperar("ABRE_PAR", "em [fonte(F)]")
+        d = self.atual
+        if self._ver("IDENT"):
+            f = A.Atomo(self._consumir().lexema, d.pos)
+        elif self._ver("VAR"):
+            f = A.Variavel(self._consumir().lexema, d.pos)
+        else:
+            self._falhar(f"esperava quem é a fonte (eu, percepcao, um agente ou uma variável), "
+                         f"encontrou {self._descrever(d)}")
+        self._esperar("FECHA_PAR", "em [fonte(F)]")
+        self._esperar("FECHA_COL", "para fechar [fonte(F)]")
+        return f
 
     # corpo = acao { ";" acao }      ("verdadeiro" sozinho = não faz nada, como o true do Jason)
     def corpo(self) -> list:
@@ -190,11 +224,18 @@ class Parser:
             acoes.append(self.acao())
         return [a for a in acoes if a is not None]
 
-    # acao = ("+" | "-" | "-+") literal | "!" literal | comunicacao | IDENT ["(" [args] ")"]
+    # acao = ("+" | "-" | "-+") literal | "!" literal | comunicacao | "desistir" "(" literal ")"
+    #      | IDENT ["(" [args] ")"]
     def acao(self):
         t = self.atual
-        if self._ver("CONTAR", "PEDIR", "DESMENTIR"):
+        if self._ver("CONTAR", "PEDIR", "DESMENTIR", "CONSULTAR"):
             return self.comunicacao()
+        if self._ver("DESISTIR"):
+            self._consumir()
+            self._esperar("ABRE_PAR", "depois de 'desistir'")
+            lit = self.literal()
+            self._esperar("FECHA_PAR", "para fechar 'desistir'")
+            return A.AcaoDesistir(lit, t.pos)
         if self._ver("VERDADEIRO"):
             self._consumir()
             return None
@@ -209,7 +250,7 @@ class Parser:
             return A.AcaoExterna(lit.nome, lit.args, t.pos)
         self._falhar(f"esperava uma ação, encontrou {self._descrever(t)}")
 
-    # comunicacao = ("contar" | "pedir" | "desmentir") "(" (IDENT | VAR) "," literal ")"
+    # comunicacao = ("contar" | "pedir" | "desmentir" | "consultar") "(" (IDENT | VAR) "," literal ")"
     def comunicacao(self):
         t = self._consumir()
         self._esperar("ABRE_PAR", f"depois de '{t.lexema}'")

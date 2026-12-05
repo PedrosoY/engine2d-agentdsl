@@ -44,14 +44,15 @@ DICAS = [
     "!produzir no fim do plano faz o robô repetir o objetivo para sempre.",
     "A casquinha quebrou? -!montar trata a falha e o robô continua de onde parou (entregar).",
     "pedido_sabor(S): a variável S recebe o sabor que o cliente pediu.",
-    "Dois planos para !cobrir: com cobertura, ou 'nao pedido_cobertura' (verdadeiro = não faz nada).",
-    "O mesmo programa em dois agentes: cada robô pergunta e atende o SEU cliente.",
+    "Vários planos para !caldar: o primeiro que serve é usado (nada = sem calda).",
     "feitos(N) é memória: a cada 3 sorvetes o robô limpa a máquina antes de entupir.",
-    "contar(robo2, pronto) põe a crença na mente do robo2, que reage com +pronto (painel Mentes à esquerda).",
-    "O atendente anota a comanda e conta pedido(N, S, C) ao sorveteiro, que entrega para a senha N.",
-    "pedir(robo2, limpar_maquina): o robo1 dá um objetivo ao zelador em vez de parar para limpar.",
-    "contar(R, ...) com R numa crença: o atendente reveza os pedidos entre dois sorveteiros.",
-    "O gerente percebe dinheiro(D) e preco(robo, P) e compra robôs sozinho até ter 4.",
+    "Mentes separadas: contar(todos, anotado(N)) evita perguntar duas vezes ao mesmo cliente.",
+    "contar(robo2, fazer(N, K, T)) põe a crença na mente do robo2, que reage com +fazer (painel Mentes).",
+    "enquanto esperando(N): se o cliente vai embora, o robô percebe, desiste e larga o sorvete.",
+    "O cliente mudou de ideia: o atendente desmente e conta de novo; o sorveteiro desiste do pedido velho.",
+    "A regra disponivel(R) :- ... deduz quem está livre; o sorveteiro desmente ocupado(Eu) ao terminar.",
+    "O gerente compra robôs; o novato consulta os colegas: consultar(todos, anotado(_N)).",
+    "Quatro robôs, tudo junto: regras, fonte, desistir, enquanto e recados entre atendentes e sorveteiros.",
 ]
 
 
@@ -116,7 +117,7 @@ class Piloto:
         """Nas fases em que os robôs conversam, abre o painel Mentes (F2) acima da faixa do demo."""
         painel = self.motor.paineis.get("f2")
         if painel is not None:
-            painel.area = (8, 54, 372, 594)
+            painel.area = (8, 54, 400, 594)
             painel.visivel = ligar
 
     def _roteiro(self, primeira):
@@ -139,7 +140,8 @@ class Piloto:
                 if not ui.executar():
                     self.legenda("O programa tem erro", str(ui.erros))
                     return
-                self.mostrar_mentes(any("contar(" in c or "pedir(" in c for c in f["solucao"].values()))
+                self.mostrar_mentes(any(p in c for c in f["solucao"].values()
+                                        for p in ("contar(", "pedir(", "consultar(", "desmentir(")))
                 while loja.estado == "jogando":
                     yield
                 if loja.estado == "vitoria":

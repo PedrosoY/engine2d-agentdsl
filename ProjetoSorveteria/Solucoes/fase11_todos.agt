@@ -1,7 +1,8 @@
-// Fase 11: A equipe (janela Todos os robôs)
-+pedido(N, S, C) <- -pedido(N, S, C); !fazer(N, S, C).
-+!fazer(N, S, C) <- pegar_casquinha; adicionar_sorvete(S); !cobrir(C); entregar_para(N).
--!fazer(N, S, C) : esperando(N) <- jogar_fora; !fazer(N, S, C).
--!fazer(_N, _S, _C) <- jogar_fora.
-+!cobrir(nada) <- verdadeiro.
-+!cobrir(C) <- adicionar_cobertura(C).
+// Fase 11: Quem está livre? (janela Todos os robôs)
++!base(N, S, K, T) : meu_nome(Eu) <- pegar_casquinha; adicionar_sorvete(S); !caldar(K);
+    deixar(bancada2); contar(robo4, base_pronta(N, T)); desmentir(robo1, ocupado(Eu)).
+-!base(N, S, K, T) : esperando(N) <- jogar_fora; !base(N, S, K, T).
+-!base(_N, _S, _K, _T) : meu_nome(Eu) <- jogar_fora; desmentir(robo1, ocupado(Eu)).
+-!caldar(K) <- repor_calda; !caldar(K).
++!caldar(nada) <- verdadeiro.
++!caldar(K) <- adicionar_calda(K).

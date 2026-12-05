@@ -6,7 +6,7 @@ import pygame
 
 from engine2d import Componente
 from engine2d.projeto import ACOES_DSL, PERCEPCOES_DSL
-from Cardapio import COBERTURAS, ROBOS, SABORES
+from Cardapio import BANCADAS, CALDAS, COBERTURAS, LEGENDAS, ROBOS, SABORES
 from EditorCodigo import EditorCodigo
 from Fases import FASES, nome_janela, texto_objetivo
 
@@ -137,7 +137,7 @@ class Interface(Componente):
             voc.append((nome + ("(" if tem_args else ""), nome, assin.descricao))
         for (nome, ar) in sorted(PERCEPCOES_DSL):
             voc.append((nome + ("(" if ar else ""), nome, "percepção"))
-        for nome in SABORES + COBERTURAS + ROBOS + list(PALAVRAS):
+        for nome in SABORES + CALDAS + COBERTURAS + BANCADAS + ROBOS + list(PALAVRAS):
             voc.append((nome, nome, ""))
         comeca = [v for v in voc if v[1].startswith(prefixo)]
         vistos, saida = set(), []
@@ -217,7 +217,8 @@ class Interface(Componente):
         painel = self.motor.paineis.get("f2")
         if painel is not None:
             if painel.area is None:
-                painel.area = (8, TOPO + 8, 372, H - TOPO - 16)
+                painel.area = (8, TOPO + 8, 400, H - TOPO - 16)
+            painel.legendas = LEGENDAS
             cor = (96, 70, 130) if painel.visivel else (52, 56, 72)
             if botao(ui, ent, (976, 11, 82, 26), "Mentes F2", cor=cor, tamanho=13, livre=livre):
                 painel.visivel = not painel.visivel
@@ -316,14 +317,16 @@ class Interface(Componente):
     def _vitoria(self, ui, ent):
         loja = self.loja
         final = loja.i == len(FASES) - 1
-        r = self._caixa(ui, 460, 300)
+        r = self._caixa(ui, 480, 320)
         titulo = "A FRANQUIA ABRIU!" if final else "Fase concluída!"
         ui.texto(r.centerx, r.y + 36, titulo, 28, ancora="center", negrito=True, cor=COR["amarelo"])
         for k in range(3):
             estrela(ui, r.centerx - 60 + 60 * k, r.y + 92, 24, k < loja.estrelas)
         t = int(loja.tempo)
         linhas = [f"tempo {t // 60}:{t % 60:02d}   ·   vendas {loja.vendas}   ·   caixa ${loja.dinheiro}",
-                  f"falhas tratadas pelos robôs: {loja.falhas}"]
+                  f"falhas tratadas: {loja.falhas}   ·   perguntas repetidas: {loja.repetidas}",
+                  "trabalhando: " + "  ".join(f"{r.nome} {int(100 * r.aproveitamento())}%"
+                                              for r in sorted(loja.robos(), key=lambda r: r.nome)[:4])]
         if final:
             linhas.append("Você programou a fábrica inteira com a AgentDSL!")
         for k, ln in enumerate(linhas):
@@ -342,9 +345,9 @@ class Interface(Componente):
         loja = self.loja
         r = self._caixa(ui, 440, 220)
         ui.texto(r.centerx, r.y + 40, "O tempo acabou!", 26, ancora="center", negrito=True, cor=COR["vermelho"])
-        ui.texto(r.centerx, r.y + 90, f"vendas certas: {loja.vendas} de {loja.fase['objetivo']['vendas']}", 16,
-                 ancora="center", sombra=False)
-        ui.texto(r.centerx, r.y + 116, "Dica: mais robôs trabalhando ao mesmo tempo.", 14, ancora="center",
+        txt, _ = loja.resumo_objetivo()
+        ui.texto(r.centerx, r.y + 90, txt, 16, ancora="center", sombra=False)
+        ui.texto(r.centerx, r.y + 116, "Dica: deixe todos os robôs trabalhando ao mesmo tempo.", 14, ancora="center",
                  cor=COR["fraco"], sombra=False)
         if botao(ui, ent, (r.centerx - 90, r.bottom - 56, 180, 38), "Tentar de novo", cor=(44, 112, 64)):
             textos = {a: e.texto for a, e in self.editores.items()}
@@ -358,10 +361,10 @@ class Interface(Componente):
         ui.texto(W // 2, 70, "Fábrica de Sorvete", 44, ancora="center", negrito=True, cor=(255, 214, 120))
         ui.texto(W // 2, 116, "Programe os robôs com a AgentDSL. Cada fase ensina uma parte da linguagem.", 17,
                  ancora="center", cor=COR["fraco"], sombra=False)
-        cw, ch, gap = 360, 120, 18
-        x0 = W // 2 - (3 * cw + 2 * gap) // 2
+        cw, ch, gap = 292, 104, 12
+        x0 = W // 2 - (4 * cw + 3 * gap) // 2
         for i, f in enumerate(FASES):
-            cx, cy = x0 + (i % 3) * (cw + gap), 160 + (i // 3) * (ch + gap)
+            cx, cy = x0 + (i % 4) * (cw + gap), 146 + (i // 4) * (ch + gap)
             r = pygame.Rect(cx, cy, cw, ch)
             liberada = i <= prog["liberada"]
             sobre = liberada and r.collidepoint(ent.mouse_tela)
@@ -369,21 +372,22 @@ class Interface(Componente):
             ui.retangulo(r, cor, borda=COR["amarelo"] if sobre else COR["borda"], raio=10)
             ui.texto(cx + 16, cy + 14, f"FASE {i + 1}", 12, cor=COR["amarelo"] if liberada else (110, 110, 120),
                      negrito=True, sombra=False)
-            ui.texto(cx + 16, cy + 32, f["titulo"], 19, negrito=True,
+            ui.texto(cx + 16, cy + 32, f["titulo"], 17 if len(f["titulo"]) > 24 else 19, negrito=True,
                      cor=COR["texto"] if liberada else (110, 110, 120), sombra=False)
-            ui.texto(cx + 16, cy + 62, texto_objetivo(f), 13, cor=COR["fraco"], sombra=False)
+            ui.texto(cx + 16, cy + 58, texto_objetivo(f) + (f"   ·   {f['robos']} robôs" if f["robos"] > 1 else ""),
+                     13, cor=COR["fraco"], sombra=False)
             n = prog["estrelas"].get(str(i), 0)
             for k in range(3):
                 estrela(ui, cx + cw - 70 + 24 * k, cy + 22, 9, k < n)
             if not liberada:
-                ui.texto(cx + 16, cy + 90, "bloqueada: termine a anterior", 12, cor=(110, 110, 120), sombra=False)
+                ui.texto(cx + 16, cy + 80, "bloqueada: termine a anterior", 12, cor=(110, 110, 120), sombra=False)
             elif sobre:
-                ui.texto(cx + 16, cy + 90, "clique para jogar", 12, cor=COR["verde"], negrito=True, sombra=False)
+                ui.texto(cx + 16, cy + 80, "clique para jogar", 12, cor=COR["verde"], negrito=True, sombra=False)
             if sobre and ent.clicou(1):
                 ent.consumir_clique()
                 self.abrir_fase(i)
                 return
-        y = 160 + 3 * (ch + gap) + 6
+        y = 146 + ((len(FASES) + 3) // 4) * (ch + gap) + 2
         prox = min(prog["liberada"], len(FASES) - 1)
         if botao(ui, ent, (W // 2 - 110, y, 220, 44), f"Jogar a fase {prox + 1}", cor=(44, 112, 64), tamanho=17):
             self.abrir_fase(prox)
