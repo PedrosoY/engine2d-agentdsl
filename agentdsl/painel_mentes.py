@@ -77,6 +77,15 @@ class PainelMentes:
             self.rolagem -= ent.roda * 40
             ent.roda = 0
 
+    @staticmethod
+    def _guarda_crencas(ag) -> bool:
+        """O programa tem algum +crença / -+crença nos planos?"""
+        try:
+            planos = [p for lista in ag.planos.values() for p in lista]
+        except Exception:
+            planos = getattr(getattr(ag, "decl", None), "planos", [])
+        return any(type(a).__name__ == "AcaoCrenca" and "+" in a.op for p in planos for a in p.acoes)
+
     # --- escolha do agente ---------------------------------------------------------------------------
     def _agentes(self):
         sis = getattr(self.srv, "sis", None)
@@ -238,7 +247,7 @@ class PainelMentes:
         fixas = [c for c in sabe if c in iniciais]
         sabe = [c for c in sabe if c not in iniciais]
         y = self._secao(ui, x, y, w, "O QUE ELE SABE", "guardou com +crença")
-        for t in self._agrupar(sabe) or ["(nada agora)"]:
+        for t in self._agrupar(sabe):
             y = self._linha(ui, x, y, w, t, COR["sabe"])
         if fixas:
             nomes: dict[str, int] = {}
@@ -246,6 +255,12 @@ class PainelMentes:
                 nomes[nome] = nomes.get(nome, 0) + 1
             resumo = ", ".join(n if k == 1 else f"{n} ({k})" for n, k in nomes.items())
             y = self._linha(ui, x, y, w, f"desde o início: {resumo}", COR["fraco"], tam=12)
+        elif not sabe:
+            if self._guarda_crencas(ag):
+                aviso = "(nada guardado neste instante: ele guarda e esquece enquanto trabalha)"
+            else:
+                aviso = "(este programa não guarda crenças: usa só o que vê e o que contam)"
+            y = self._linha(ui, x, y, w, aviso, COR["fraco"], tam=12)
         if getattr(ag, "regras", None):
             y = self._secao(ui, x, y, w, "O QUE ELE DEDUZ", "regras  :-  (ninguém contou: ele concluiu)")
             try:
