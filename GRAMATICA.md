@@ -142,3 +142,25 @@ crenças, só na fila de eventos. Se um `+!g` não tiver plano aplicável, o obj
 avisado por `sem_plano`). O ambiente também pode decidir *quando* o objetivo começa (`objetivo`): no
 jogo da sorveteria o robô só começa `!g` depois dos comandos anteriores, e a falha de um comando sobe
 pelos objetivos até achar um com plano `-!` (como a pilha de intenções do Jason).
+
+## Segunda versão do front-end com PLY (só para comparação)
+
+A engine usa o lexer e o parser escritos à mão (`agentdsl/lexer.py` e `agentdsl/parser.py`).
+Para comparar com a abordagem por gerador, `agentdsl/parser_ply.py` refaz as duas fases com o
+[PLY](https://www.dabeaz.com/ply/) (lex/yacc para Python):
+
+| | À mão (usado pela engine) | PLY (comparação) |
+|---|---|---|
+| Léxico | autômato escrito em código, maior lexema | uma expressão regular por token (`t_SETA = r"<-"`) |
+| Sintático | descendente recursivo, LL(1) | ascendente LALR(1), tabela gerada (110 estados, 70 regras, 0 conflitos) |
+| Gramática no código | um método por não terminal | regra BNF na docstring de cada `p_*` |
+| `condicao` com `IDENT` | lê o literal e reinterpreta como átomo se vier um operador | o próprio LALR decide pelo lookahead (`fator : IDENT`) |
+| Erros | mensagem específica ("esperava '<-' entre o evento/contexto e as ações") e modo pânico | `p_error` só sabe o token inesperado; recuperação com `item : error PONTO` |
+| Tempo (148.941 tokens) | ~1,9 s | ~2,4 s |
+
+As duas produzem **a mesma AST, com as mesmas posições linha:coluna**, em todos os `.agt` do
+projeto (`tests/test_parser_ply.py`). Para ver os tokens e a árvore pela versão PLY:
+
+```
+python -m agentdsl.parser_ply ProjetoArena/Assets/Agentes/arena.agt
+```

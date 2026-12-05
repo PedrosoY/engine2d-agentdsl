@@ -4,3 +4,4 @@ numpy>=1.24
 Pillow>=10.0
 matplotlib>=3.7
 pytest>=7.0
+ply>=3.11        # só para agentdsl/parser_ply.py (comparação com o parser à mão)

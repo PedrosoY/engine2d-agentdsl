@@ -44,8 +44,22 @@
           "tipo": "SpriteRenderer",
           "campos": {
             "imagem": "Assets/Sprites/Mapa/chao.png",
-            "camada": 0,
-            "estatico": true
+            "cor": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "camada_desenho": "Padrao",
+            "ordem": 0,
+            "virar_x": false,
+            "virar_y": false,
+            "largura": 0.0,
+            "altura": 0.0,
+            "visivel": true,
+            "estatico": true,
+            "receber_luz": true,
+            "aditivo": false
           }
         }
       ],
@@ -67,7 +81,22 @@
           "tipo": "SpriteRenderer",
           "campos": {
             "imagem": "Assets/Sprites/Estacoes/armazem.png",
-            "camada": 2
+            "cor": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "camada_desenho": "Padrao",
+            "ordem": 2,
+            "virar_x": false,
+            "virar_y": false,
+            "largura": 0.0,
+            "altura": 0.0,
+            "visivel": true,
+            "estatico": false,
+            "receber_luz": true,
+            "aditivo": false
           }
         },
         {
@@ -96,7 +125,22 @@
           "tipo": "SpriteRenderer",
           "campos": {
             "imagem": "Assets/Sprites/Estacoes/maquina.png",
-            "camada": 2
+            "cor": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "camada_desenho": "Padrao",
+            "ordem": 2,
+            "virar_x": false,
+            "virar_y": false,
+            "largura": 0.0,
+            "altura": 0.0,
+            "visivel": true,
+            "estatico": false,
+            "receber_luz": true,
+            "aditivo": false
           }
         },
         {
@@ -125,7 +169,22 @@
           "tipo": "SpriteRenderer",
           "campos": {
             "imagem": "Assets/Sprites/Estacoes/massas.png",
-            "camada": 2
+            "cor": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "camada_desenho": "Padrao",
+            "ordem": 2,
+            "virar_x": false,
+            "virar_y": false,
+            "largura": 0.0,
+            "altura": 0.0,
+            "visivel": true,
+            "estatico": false,
+            "receber_luz": true,
+            "aditivo": false
           }
         },
         {
@@ -154,7 +213,22 @@
           "tipo": "SpriteRenderer",
           "campos": {
             "imagem": "Assets/Sprites/Estacoes/batedeira.png",
-            "camada": 2
+            "cor": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "camada_desenho": "Padrao",
+            "ordem": 2,
+            "virar_x": false,
+            "virar_y": false,
+            "largura": 0.0,
+            "altura": 0.0,
+            "visivel": true,
+            "estatico": false,
+            "receber_luz": true,
+            "aditivo": false
           }
         },
         {
@@ -183,7 +257,22 @@
           "tipo": "SpriteRenderer",
           "campos": {
             "imagem": "Assets/Sprites/Estacoes/caldas.png",
-            "camada": 2
+            "cor": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "camada_desenho": "Padrao",
+            "ordem": 2,
+            "virar_x": false,
+            "virar_y": false,
+            "largura": 0.0,
+            "altura": 0.0,
+            "visivel": true,
+            "estatico": false,
+            "receber_luz": true,
+            "aditivo": false
           }
         },
         {
@@ -212,7 +301,22 @@
           "tipo": "SpriteRenderer",
           "campos": {
             "imagem": "Assets/Sprites/Estacoes/coberturas.png",
-            "camada": 2
+            "cor": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "camada_desenho": "Padrao",
+            "ordem": 2,
+            "virar_x": false,
+            "virar_y": false,
+            "largura": 0.0,
+            "altura": 0.0,
+            "visivel": true,
+            "estatico": false,
+            "receber_luz": true,
+            "aditivo": false
           }
         },
         {
@@ -241,7 +345,22 @@
           "tipo": "SpriteRenderer",
           "campos": {
             "imagem": "Assets/Sprites/Estacoes/balcao.png",
-            "camada": 2
+            "cor": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "camada_desenho": "Padrao",
+            "ordem": 2,
+            "virar_x": false,
+            "virar_y": false,
+            "largura": 0.0,
+            "altura": 0.0,
+            "visivel": true,
+            "estatico": false,
+            "receber_luz": true,
+            "aditivo": false
           }
         },
         {
@@ -270,7 +389,22 @@
           "tipo": "SpriteRenderer",
           "campos": {
             "imagem": "Assets/Sprites/Estacoes/bancada.png",
-            "camada": 2
+            "cor": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "camada_desenho": "Padrao",
+            "ordem": 2,
+            "virar_x": false,
+            "virar_y": false,
+            "largura": 0.0,
+            "altura": 0.0,
+            "visivel": true,
+            "estatico": false,
+            "receber_luz": true,
+            "aditivo": false
           }
         },
         {
@@ -299,7 +433,22 @@
           "tipo": "SpriteRenderer",
           "campos": {
             "imagem": "Assets/Sprites/Estacoes/bancada.png",
-            "camada": 2
+            "cor": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "camada_desenho": "Padrao",
+            "ordem": 2,
+            "virar_x": false,
+            "virar_y": false,
+            "largura": 0.0,
+            "altura": 0.0,
+            "visivel": true,
+            "estatico": false,
+            "receber_luz": true,
+            "aditivo": false
           }
         },
         {
@@ -328,7 +477,22 @@
           "tipo": "SpriteRenderer",
           "campos": {
             "imagem": "Assets/Sprites/Estacoes/bancada.png",
-            "camada": 2
+            "cor": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "camada_desenho": "Padrao",
+            "ordem": 2,
+            "virar_x": false,
+            "virar_y": false,
+            "largura": 0.0,
+            "altura": 0.0,
+            "visivel": true,
+            "estatico": false,
+            "receber_luz": true,
+            "aditivo": false
           }
         },
         {
@@ -356,7 +520,8 @@
         {
           "tipo": "ServicoAgentes",
           "campos": {
-            "arquivo": "Assets/Agentes/fabrica.agt"
+            "arquivo": "Assets/Agentes/fabrica.agt",
+            "intencoes": false
           }
         }
       ],
