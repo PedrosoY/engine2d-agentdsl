@@ -146,15 +146,19 @@ Construções de BDI da AgentDSL:
   desistir(g)                 larga as intenções que estão tentando alcançar g
 
 MENTES (F2 ou o botão "Mentes F2"): uma janela que se arrasta pelo título, muda de tamanho pelo canto
-e rola com a roda do mouse. Para cada robô mostra o que ele VÊ, o que SABE, o que DEDUZ (regras), o
-que CONTARAM (e quem), o que está FAZENDO (cada intenção, a ação de agora e as próximas) e os últimos
-pensamentos. A aba Todos resume os robôs. Clique num robô no mundo para escolher qual ver.
+e rola com a roda do mouse. Para cada robô mostra as CRENÇAS (o que ele vê, o que guardou e o que
+contaram, e quem), o que DEDUZ (regras), o que está FAZENDO (cada intenção, a ação de agora e as
+próximas) e os últimos pensamentos. Clique no título de uma seção (a setinha) para recolher ou abrir.
+A aba Todos resume os robôs. Clique num robô no mundo para escolher qual ver.
 
 TELA: o jogo usa o tamanho da sua tela e se ajusta (janela maximizada no demo, tela cheia pelo menu). O
 botão > na borda do painel de código recolhe o painel e a fábrica ocupa o espaço; < abre de novo. A lição
 rola com a roda do mouse e mostra O QUE FAZER, COMO e uma DICA.
 
-Teclas: Ctrl+Enter executa · Esc abre o mapa de fases · x1/x2/x4 mudam a velocidade · F2 mentes
+SOLUÇÃO: o botão Solução escreve a solução da fase, já executa e libera a próxima. As setas < > ao lado
+de FASE, no topo (ou PageUp/PageDown), voltam e avançam entre as fases liberadas: bom para apresentar.
+
+Teclas: Ctrl+Enter executa · Esc abre o mapa de fases · PageUp/PageDown trocam de fase · || pausa e x1/x2/x4 mudam a velocidade · F2 mentes
 Editor: autocompletar (Tab/Enter), Ctrl+Z/Y, Ctrl+C/X/V, Ctrl+/ comenta, Alt+setas movem a linha.
 Progresso em Saves/progresso.json (apague para recomeçar).
 

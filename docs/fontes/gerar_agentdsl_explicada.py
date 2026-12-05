@@ -567,14 +567,12 @@ progressivas, cada uma acrescentando uma ideia; a última tem 4 robôs usando tu
 atualizada a cada quadro. É o equivalente ao <i>Mind Inspector</i> do Jason, só que dentro do jogo:</p>
 <p>É uma janela que se arrasta pelo título, muda de tamanho pelo canto e rola com a roda do mouse. Para cada agente:</p>
 <ul>
-<li><b>O QUE ELE VÊ</b>: as percepções que o jogo coloca, com uma frase explicando cada uma;</li>
-<li><b>O QUE ELE SABE</b>: as crenças que ele mesmo guardou;</li>
+<li><b>CRENÇAS</b>: tudo o que ele acredita agora, separado pela origem: <i>vê</i> (as percepções que o jogo coloca, com uma frase explicando cada uma), <i>guardou</i> (o que o programa fez com +crença) e <i>contaram</i> (as crenças recebidas, agrupadas por quem contou: a fonte);</li>
 <li><b>O QUE ELE DEDUZ</b>: as crenças que vêm das regras <code>:-</code>;</li>
-<li><b>O QUE CONTARAM</b>: as crenças recebidas, agrupadas por quem contou (a fonte);</li>
 <li><b>O QUE ESTÁ FAZENDO</b>: cada intenção, com o evento que a criou, a cadeia de objetivos, a ação de agora, as próximas e as variáveis;</li>
 <li><b>ÚLTIMOS PENSAMENTOS</b>: planos escolhidos, falhas, mensagens, desistências e condições <code>enquanto</code> que caíram.</li>
 </ul>
-<p>A aba Todos resume cada agente numa linha.</p>
+<p>Cada seção recolhe e abre com um clique no título (a setinha mostra se está aberta), para esconder o que não interessa naquela hora; a escolha vale para todos os agentes. A aba Todos resume cada agente numa linha.</p>
 {fig("mentes.png", 470, "Fase 13: a mente do robo3. Ele sabe quem pediu cada sorvete, ouviu os dois atendentes e tem duas intenções: entregar o pedido 8 e, na vez dele, fazer o 11.")}
 <p>O script <code>demo_sorveteria.py</code> joga as 13 fases sozinho (com o painel Mentes aberto nas fases em que os robôs conversam), digitando as soluções, com pausa (espaço) e
 velocidade ajustável (+ e -).</p>

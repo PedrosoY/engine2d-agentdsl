@@ -104,8 +104,10 @@ class Interface(Componente):
         self.tela, self.mapa = "jogo", False
         self.licao_aberta = True
         self.motor.escala_tempo = 1.0
+        self.motor.pausado = False
 
     def executar(self):
+        self.motor.pausado = False                      # Executar sempre roda, mesmo vindo da pausa
         textos = {alvo: ed.texto for alvo, ed in self.editores.items()}
         ok, diags = self.loja.aplicar_programa(textos)
         self.erros = {a: [d for d in diags.get(a, []) if d[2] == "erro"] for a in self.abas}
@@ -127,14 +129,28 @@ class Interface(Componente):
         self.loja.parar()
         self.status = ("Parado. Aperte Executar para começar de novo.", COR["fraco"])
 
-    def mostrar_solucao(self):
+    def mostrar_solucao(self, rodar=False):
+        """Põe a solução nos editores. Com rodar=True (o botão), já executa e libera a próxima fase."""
         for alvo, ed in self.editores.items():
             ed.definir_texto(self.loja.fase["solucao"][alvo])
             ed.marcas = {}
-        self.status = ("Esta é a solução. Aperte Executar para ver funcionando.", COR["amarelo"])
+        if not rodar:
+            self.status = ("Esta é a solução. Aperte Executar para ver funcionando.", COR["amarelo"])
+            return
+        if self.executar():
+            prog = self.loja.progresso
+            prog["liberada"] = max(prog["liberada"], min(self.loja.i + 1, len(FASES) - 1))
+            self.loja.salvar()
+            self.status = ("Rodando a solução. Troque de fase com < > no topo.", COR["amarelo"])
 
     def proxima_fase(self):
         self.abrir_fase(min(self.loja.i + 1, len(FASES) - 1))
+
+    def trocar_fase(self, passo):
+        """< / > do topo (e PageUp / PageDown): volta sempre; avança só até a fase liberada."""
+        alvo = self.loja.i + passo
+        if 0 <= alvo <= min(self.loja.progresso["liberada"], len(FASES) - 1):
+            self.abrir_fase(alvo)
 
     def _linhas_licao(self, ui, f):
         """A lição em blocos: um parágrafo que começa com "O que fazer:", "Como:", "Dica:"... ganha um título."""
@@ -241,6 +257,10 @@ class Interface(Componente):
                 self.executar()
         elif ctrl and ent.tecla_baixou("return"):
             self.executar()
+        elif ent.tecla_baixou("page up"):
+            self.trocar_fase(-1)
+        elif ent.tecla_baixou("page down"):
+            self.trocar_fase(+1)
         if ent.clicou(1) and ent.mouse_tela[0] < MUNDO_W and ent.mouse_tela[1] > TOPO and ed is not None:
             ed.focado = False
 
@@ -248,6 +268,14 @@ class Interface(Componente):
         loja, f = self.loja, self.loja.fase
         ui.retangulo((0, 0, W, TOPO), COR["barra"], raio=0, bloquear=True)
         ui.texto(14, 15, f"FASE {loja.i + 1}", 12, cor=COR["amarelo"], negrito=True, sombra=False)
+        tem_ant = loja.i > 0
+        tem_prox = loja.i < min(loja.progresso["liberada"], len(FASES) - 1)
+        if botao(ui, ent, (78, 5, 26, 18), "<", cor=(52, 56, 72) if tem_ant else (34, 36, 44), tamanho=11,
+                 livre=livre and tem_ant):
+            self.trocar_fase(-1)
+        if botao(ui, ent, (108, 5, 26, 18), ">", cor=(52, 56, 72) if tem_prox else (34, 36, 44), tamanho=11,
+                 livre=livre and tem_prox):
+            self.trocar_fase(+1)
         ui.texto(14, 31, f["titulo"], 16, ancora="midleft", negrito=True, sombra=False)
         txt, fr = loja.resumo_objetivo()
         ui.texto(250, 9, "Objetivo: " + texto_objetivo(f), 12, cor=COR["fraco"], sombra=False)
@@ -260,13 +288,24 @@ class Interface(Componente):
         ui.texto(540, 24, relogio, 17, cor=cor_rel, negrito=True, sombra=False)
         ui.texto(650, 9, "caixa", 11, cor=COR["fraco"], sombra=False)
         ui.texto(650, 24, f"${loja.dinheiro}", 17, cor=COR["amarelo"], negrito=True, sombra=False)
-        x = W - 304 - 8 - 3 * 42 - 66
+        x = W - 304 - 8 - 3 * 42 - 34 - 66
         ui.texto(x, 24, "velocidade", 11, ancora="midleft", cor=COR["fraco"], sombra=False)
         x += 66
+        pausado = self.motor.pausado                    # || congela a fábrica e os robôs; > volta a rodar
+        if botao(ui, ent, (x, 11, 30, 26), ">" if pausado else "||", cor=(150, 70, 70) if pausado else (52, 56, 72),
+                 livre=livre):
+            self.motor.pausado = not pausado
+        if pausado:                                     # etiqueta no meio da parte da fábrica que está à vista
+            pm = self.motor.paineis.get("f2")
+            esq = pm.area[0] + pm.area[2] if pm is not None and pm.visivel and pm.area else 0
+            cx = (max(0, esq) + MUNDO_W) // 2
+            ui.retangulo((cx - 60, TOPO + 10, 120, 26), (150, 70, 70, 220), raio=6)
+            ui.texto(cx, TOPO + 23, "PAUSADO", 14, ancora="center", negrito=True, sombra=False)
+        x += 34
         for v in (1, 2, 4):
-            sel = abs(self.motor.escala_tempo - v) < 0.01
+            sel = not pausado and abs(self.motor.escala_tempo - v) < 0.01
             if botao(ui, ent, (x, 11, 38, 26), f"x{v}", cor=(70, 120, 85) if sel else (52, 56, 72), livre=livre):
-                self.motor.escala_tempo = float(v)
+                self.motor.escala_tempo, self.motor.pausado = float(v), False
             x += 42
         painel = self.motor.paineis.get("f2")
         if painel is not None:
@@ -342,7 +381,7 @@ class Interface(Componente):
         bx = PX + PW
         bx -= 84
         if botao(ui, ent, (bx, y, 84, 26), "Solução", cor=(70, 64, 46), tamanho=13, livre=livre):
-            self.mostrar_solucao()
+            self.mostrar_solucao(rodar=True)
         bx -= 64
         if botao(ui, ent, (bx, y, 60, 26), "■ Parar", cor=(110, 50, 55), tamanho=13, livre=livre):
             self.parar()

@@ -3,12 +3,15 @@
 Uma janela que se arrasta pelo título, muda de tamanho pelo canto de baixo e rola com a roda do mouse.
 Para o agente escolhido, mostra em português simples o que se passa na cabeça dele agora:
 
-* O QUE ELE VÊ        — percepções: crenças que o jogo coloca e tira (é assim que ele enxerga o mundo);
-* O QUE ELE SABE      — crenças que ele mesmo guardou (iniciais e +b dos planos);
-* O QUE CONTARAM      — crenças que outro agente mandou com contar (e quem mandou);
+* CRENÇAS             — tudo o que ele acredita, separado pela origem:
+    vê (percepções que o jogo coloca e tira), guardou (iniciais e +b dos planos) e
+    contaram (o que outro agente mandou com contar, e quem mandou);
+* O QUE ELE DEDUZ     — crenças das regras  :- ;
 * O QUE ESTÁ FAZENDO  — cada intenção: a cadeia de objetivos, a ação de agora e as próximas;
 * ÚLTIMOS PENSAMENTOS — planos escolhidos, recados, falhas (o mais novo em cima).
 
+Cada seção recolhe e abre clicando no título (a setinha mostra o estado), para esconder o que não
+interessa naquela hora; a escolha vale para todos os agentes.
 A aba "Todos" resume os agentes, um por linha. Escolha o agente pelas abas ou clicando no personagem.
 O jogo pode explicar as próprias crenças com ``painel.legendas = {"nome": "frase curta"}``.
 """
@@ -43,6 +46,7 @@ class PainelMentes:
         self._altura_conteudo = 0
         self._arrasto = None           # ("mover" | "tamanho", dx, dy)
         self.movido = False            # o usuário arrastou ou mudou o tamanho
+        self.fechadas: set[str] = set()  # seções recolhidas (clique no título); vale para todos os agentes
 
     # --- janela --------------------------------------------------------------------------------------
     def _janela(self, ui):
@@ -199,13 +203,39 @@ class PainelMentes:
             y += tam + 4
         return y
 
-    def _secao(self, ui, x, y, w, titulo, explica=""):
+    def _secao(self, ui, x, y, w, titulo, explica="", chave=None):
+        """Título de seção. Com ``chave`` vira uma seção recolhível: a setinha e o título abrem e fecham.
+        Devolve (y, aberta); sem chave a seção está sempre aberta."""
         y += 6
-        ui.texto(x, y, titulo, 13, cor=COR["secao"], negrito=True, sombra=False)
+        aberta = chave is None or chave not in self.fechadas
+        tx = x
+        if chave is not None:
+            ent = ui.motor.entrada
+            mx, my = ent.mouse_tela
+            sobre = x - 6 <= mx <= x + w and y - 3 <= my < y + 19 and ui.surface.get_clip().collidepoint(mx, my)
+            if sobre:
+                ui.retangulo((x - 6, y - 3, w + 6, 22), (40, 46, 70, 160), raio=4)
+                if ent.clicou(1) and not ent.clique_consumido:
+                    self.fechadas.symmetric_difference_update({chave})
+                    aberta = not aberta
+                    ent.consumir_clique()
+            cx, cy = x + 5, y + 8
+            seta = ([(cx - 5, cy - 3), (cx + 5, cy - 3), (cx, cy + 3)] if aberta    # aberta: aponta para baixo
+                    else [(cx - 3, cy - 5), (cx + 3, cy), (cx - 3, cy + 5)])           # fechada: para o lado
+            pygame.draw.polygon(ui.surface, COR["secao"], seta)
+            tx = x + 15
+        ui.texto(tx, y, titulo, 13, cor=COR["secao"], negrito=True, sombra=False)
         if explica:
-            ui.texto(x + ui.fonte(13, True).size(titulo)[0] + 8, y + 2, explica, 11, cor=COR["fraco"], sombra=False)
+            ui.texto(tx + ui.fonte(13, True).size(titulo)[0] + 8, y + 2, explica, 11, cor=COR["fraco"], sombra=False)
         ui.linha((x, y + 18), (x + w, y + 18), COR["linha"])
-        return y + 22
+        return y + 22, aberta
+
+    def _origem(self, ui, x, y, w, rotulo, explica, cor):
+        """Subtítulo dentro de CRENÇAS: de onde veio a crença (vê / guardou / contaram)."""
+        y += 2
+        ui.texto(x, y, rotulo, 12, cor=cor, negrito=True, sombra=False)
+        ui.texto(x + ui.fonte(12, True).size(rotulo)[0] + 6, y + 1, explica, 11, cor=COR["fraco"], sombra=False)
+        return y + 17
 
     def _agrupar(self, crencas):
         """Junta crenças com o mesmo nome: esperando(3), esperando(4) -> 'esperando: 3, 4'."""
@@ -237,58 +267,70 @@ class PainelMentes:
         contaram = [c for c in ag.crencas if c in ag.origens]
         sabe = [c for c in ag.crencas if c not in ve and c not in ag.origens]
 
-        y = self._secao(ui, x, y, w, "O QUE ELE VÊ", "o jogo mostra o mundo para ele")
-        for t in self._agrupar(ve) or ["(nada)"]:
-            y = self._linha(ui, x, y, w, t, COR["ve"])
         try:
             iniciais = {(c.nome, tuple(avaliar(a, {}) for a in c.args)) for c in ag.decl.crencas}
         except Exception:
             iniciais = set()
         fixas = [c for c in sabe if c in iniciais]
         sabe = [c for c in sabe if c not in iniciais]
-        y = self._secao(ui, x, y, w, "O QUE ELE SABE", "guardou com +crença")
-        for t in self._agrupar(sabe):
-            y = self._linha(ui, x, y, w, t, COR["sabe"])
-        if fixas:
-            nomes: dict[str, int] = {}
-            for nome, _ in fixas:
-                nomes[nome] = nomes.get(nome, 0) + 1
-            resumo = ", ".join(n if k == 1 else f"{n} ({k})" for n, k in nomes.items())
-            y = self._linha(ui, x, y, w, f"desde o início: {resumo}", COR["fraco"], tam=12)
-        elif not sabe:
-            if self._guarda_crencas(ag):
-                aviso = "(nada guardado neste instante: ele guarda e esquece enquanto trabalha)"
-            else:
-                aviso = "(este programa não guarda crenças: usa só o que vê e o que contam)"
-            y = self._linha(ui, x, y, w, aviso, COR["fraco"], tam=12)
+
+        # todas as crenças numa seção só, separadas pela origem: assim fica claro que o que ele VÊ e o que
+        # CONTARAM também são crenças (não existe "robô sem crenças" só porque ele não guardou nada)
+        y, aberta = self._secao(ui, x, y, w, f"CRENÇAS ({len(ag.crencas)})", "tudo o que ele acredita agora",
+                                "crencas")
+        if aberta:
+            y = self._crencas(ui, ag, x, y, w, ve, sabe, fixas, contaram)
         if getattr(ag, "regras", None):
-            y = self._secao(ui, x, y, w, "O QUE ELE DEDUZ", "regras  :-  (ninguém contou: ele concluiu)")
-            try:
-                deduz = ag.deducoes()
-            except Exception:
-                deduz = []
-            for t in self._agrupar(deduz) or ["(nada, agora)"]:
-                y = self._linha(ui, x, y, w, t, COR["deduz"])
-        y = self._secao(ui, x, y, w, "O QUE CONTARAM", "outro agente mandou (contar ou resposta de consultar)")
-        por_quem: dict[str, list] = {}
-        for c in contaram:
-            por_quem.setdefault(ag.origens[c], []).append(c)
-        if not por_quem:
-            y = self._linha(ui, x, y, w, "(nada)", COR["fraco"])
-        for quem in sorted(por_quem):
-            for t in self._agrupar(por_quem[quem]):
-                y = self._linha(ui, x, y, w, f"{quem} contou  {t}", COR["contou"])
+            y, aberta = self._secao(ui, x, y, w, "O QUE ELE DEDUZ", "regras  :-  (ninguém contou: ele concluiu)",
+                                    "deduz")
+            if aberta:
+                try:
+                    deduz = ag.deducoes()
+                except Exception:
+                    deduz = []
+                for t in self._agrupar(deduz) or ["(nada, agora)"]:
+                    y = self._linha(ui, x, y, w, t, COR["deduz"])
         if ag.sistema.intencoes:
             y = self._fazendo(ui, ag, x, y, w)
         if ag.fila:
-            y = self._secao(ui, x, y, w, "PARA PENSAR", f"{len(ag.fila)} evento(s) esperando um plano")
-            for op, c in list(ag.fila)[:4]:
-                y = self._linha(ui, x, y, w, f"{op}{formatar_crenca(c)}", COR["atual"])
-        y = self._secao(ui, x, y, w, "ÚLTIMOS PENSAMENTOS", "o mais novo em cima")
-        for linha in reversed(list(ag.log)):
-            txt, cor = self._humanizar(linha)
-            y = self._linha(ui, x, y, w, txt, cor, tam=12)
+            y, aberta = self._secao(ui, x, y, w, "PARA PENSAR", f"{len(ag.fila)} evento(s) esperando um plano",
+                                    "fila")
+            if aberta:
+                for op, c in list(ag.fila)[:4]:
+                    y = self._linha(ui, x, y, w, f"{op}{formatar_crenca(c)}", COR["atual"])
+        y, aberta = self._secao(ui, x, y, w, "ÚLTIMOS PENSAMENTOS", "o mais novo em cima", "log")
+        if aberta:
+            for linha in reversed(list(ag.log)):
+                txt, cor = self._humanizar(linha)
+                y = self._linha(ui, x, y, w, txt, cor, tam=12)
         return y + 8
+
+    def _crencas(self, ui, ag, x, y, w, ve, sabe, fixas, contaram):
+        y = self._origem(ui, x, y, w, "vê", "o jogo mostra o mundo para ele", COR["ve"])
+        for t in self._agrupar(ve) or ["(nada)"]:
+            y = self._linha(ui, x, y, w, t, COR["ve"], recuo=10)
+        if sabe or fixas:
+            y = self._origem(ui, x, y, w, "guardou", "o programa fez +crença", COR["sabe"])
+            for t in self._agrupar(sabe):
+                y = self._linha(ui, x, y, w, t, COR["sabe"], recuo=10)
+            if fixas:
+                nomes: dict[str, int] = {}
+                for nome, _ in fixas:
+                    nomes[nome] = nomes.get(nome, 0) + 1
+                resumo = ", ".join(n if k == 1 else f"{n} ({k})" for n, k in nomes.items())
+                y = self._linha(ui, x, y, w, f"desde o início: {resumo}", COR["fraco"], tam=12, recuo=10)
+        elif self._guarda_crencas(ag):
+            y = self._origem(ui, x, y, w, "guardou", "nada agora: ele guarda e esquece enquanto trabalha",
+                             COR["sabe"])
+        if contaram:
+            y = self._origem(ui, x, y, w, "contaram", "outro robô mandou (contar ou consultar)", COR["contou"])
+            por_quem: dict[str, list] = {}
+            for c in contaram:
+                por_quem.setdefault(ag.origens[c], []).append(c)
+            for quem in sorted(por_quem):
+                for t in self._agrupar(por_quem[quem]):
+                    y = self._linha(ui, x, y, w, f"{quem} contou  {t}", COR["contou"], recuo=10)
+        return y
 
     @classmethod
     def _humanizar(cls, linha):
@@ -320,8 +362,11 @@ class PainelMentes:
 
     def _fazendo(self, ui, ag, x, y, w):
         n = len(ag.intencoes)
-        y = self._secao(ui, x, y, w, "O QUE ESTÁ FAZENDO",
-                        "parado" if not n else ("1 tarefa" if n == 1 else f"{n} tarefas ao mesmo tempo"))
+        y, aberta = self._secao(ui, x, y, w, "O QUE ESTÁ FAZENDO",
+                                "parado" if not n else ("1 tarefa" if n == 1 else f"{n} tarefas ao mesmo tempo"),
+                                "fazendo")
+        if not aberta:
+            return y
         if not n:
             return self._linha(ui, x, y, w, "(nenhuma intenção: esperando algo acontecer)", COR["fraco"])
         mental = getattr(type(ag), "_acao_mental", None)
@@ -362,7 +407,7 @@ class PainelMentes:
 
     # --- aba Todos -----------------------------------------------------------------------------------
     def _todos(self, ui, agentes, x, y, w):
-        y = self._secao(ui, x, y, w, "TODOS OS AGENTES", "clique numa linha para abrir a mente")
+        y, _ = self._secao(ui, x, y, w, "TODOS OS AGENTES", "clique numa linha para abrir a mente")
         ent = ui.motor.entrada
         for ag in agentes:
             topo = y

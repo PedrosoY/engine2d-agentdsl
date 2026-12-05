@@ -172,11 +172,13 @@ agente robo2 {
 
 Em qualquer jogo com `ServicoAgentes`, F2 abre um painel com a mente do agente escolhido (pelas abas
 ou clicando no personagem). É uma janela que se arrasta pelo título, muda de tamanho pelo canto e rola
-com a roda. Seções: **O QUE ELE VÊ** (percepções), **O QUE ELE SABE** (crenças próprias), **O QUE ELE
-DEDUZ** (crenças vindas de regras), **O QUE CONTARAM** (agrupado por quem contou), **O QUE ESTÁ
+com a roda. Seções: **CRENÇAS** (todas, separadas pela origem: *vê* = percepções, *guardou* = +crença do
+programa, *contaram* = agrupado por quem contou), **O QUE ELE DEDUZ** (crenças vindas de regras), **O QUE ESTÁ
 FAZENDO** (cada intenção: cadeia de objetivos, o evento que a criou, a ação de agora e as próximas,
 variáveis), **PARA PENSAR** (eventos na fila) e **ÚLTIMOS PENSAMENTOS** (log; desistências e
-`enquanto` em laranja, consultas em roxo). A aba Todos resume cada agente numa linha.
+`enquanto` em laranja, consultas em roxo). Cada seção recolhe e abre clicando no título (a setinha mostra
+o estado), para esconder o que não interessa na hora; vale para todos os agentes. A aba Todos resume cada
+agente numa linha.
 
 ## Ações da engine (disponíveis em qualquer jogo)
 
